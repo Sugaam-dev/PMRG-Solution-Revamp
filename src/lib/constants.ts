@@ -82,6 +82,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/company/about",
     children: [
       { label: "About PMRG", href: "/company/about", description: "Learn about PMRG's mission, values, domain depth and delivery approach.", icon: "Building2" },
+      { label: "Internship Programme", href: "/internship", description: "6-month hybrid internship for all colleges with ₹12,000/mo merit stipend & PPO.", icon: "GraduationCap" },
       { label: "Careers", href: "/company/careers", description: "Join PMRG across technology, consulting, delivery, growth and internships.", icon: "Briefcase" },
       { label: "Insights", href: "/insights", description: "Read practical perspectives on AI governance, telecom, enterprise and education.", icon: "Lightbulb" },
       { label: "Our Team", href: "/company/our-team", description: "Meet the people behind PMRG's technology, consulting and delivery.", icon: "Users" },

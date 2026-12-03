@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Search, ChevronDown } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { NAV_ITEMS, COMPANY } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
@@ -33,6 +33,18 @@ export default function MobileNav({ open, onClose }: { open: boolean; onClose: (
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [open]);
 
   const handleSearch = () => {
     if (searchOpen && searchQuery.trim()) {
@@ -120,7 +132,7 @@ export default function MobileNav({ open, onClose }: { open: boolean; onClose: (
             </AnimatePresence>
 
             <motion.nav
-              className="mt-8 flex flex-col gap-0.5 overflow-y-auto"
+              className="mt-8 flex flex-col gap-0.5 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
               variants={container}
               initial="hidden"
               animate="show"

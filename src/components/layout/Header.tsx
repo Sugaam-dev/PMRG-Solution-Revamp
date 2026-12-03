@@ -151,6 +151,13 @@ export default function Header() {
           <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-1.5 lgx:gap-2 xl:gap-2.5">
             <NavSearch isOverLight />
 
+            <Link
+              href="/internship"
+              className="hidden sm:inline-flex items-center rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8] px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition-transform hover:-translate-y-0.5 lg:px-3.5 lg:text-xs"
+            >
+              Internship
+            </Link>
+
             {/* Social Icons */}
             <div className="hidden items-center gap-1 lg:flex lg:gap-1 lgx:gap-1 xl:gap-1.5">
               <motion.a
