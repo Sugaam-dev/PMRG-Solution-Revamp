@@ -1,13 +1,35 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Award, Briefcase, CheckCircle2, IndianRupee, TrendingUp } from "lucide-react";
+import { Award, Briefcase, CheckCircle2, IndianRupee, Lock, TrendingUp } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
 export default function PerformancePage() {
   const { user } = useAuth();
   if (!user) return null;
+
+  const isOnboarded = (user.onboardingStage || "onboarded") === "onboarded";
+  if (!isOnboarded) {
+    return (
+      <div className="rounded-2xl border border-line bg-[#0A132A] p-8 text-center">
+        <Lock className="mx-auto h-9 w-9 text-brand-cyan" />
+        <h1 className="mt-3 text-xl font-bold text-white">
+          Performance &amp; PPO Tracking Locked
+        </h1>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-fg-muted">
+          Complete Installment 1 and receive your{" "}
+          <strong className="text-white">@pmrgsolution.com</strong> company email to unlock live rubric scores and PPO tracking.
+        </p>
+        <div className="mt-5">
+          <Button href="/dashboard" size="md">
+            Back to Dashboard
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const totalScore = user.evaluations.reduce((sum, e) => sum + e.score, 0);
   const meetsCutoff = totalScore >= 70 && user.attendancePercent >= 85;

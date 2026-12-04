@@ -6,6 +6,7 @@ import {
   Award,
   CreditCard,
   LayoutDashboard,
+  Lock,
   LogOut,
   Sparkles,
   UserCircle2,
@@ -66,7 +67,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     );
   }
 
-  const trackObj = TECHNICAL_TRACKS.find((t) => t.id === user.track);
+  const trackLabels = (user.tracks || [])
+    .map((id) => TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle)
+    .filter(Boolean);
+  const isOnboarded = (user.onboardingStage || "onboarded") === "onboarded";
 
   return (
     <div className="section-dark min-h-[calc(100vh-80px)] py-6 sm:py-10">
@@ -91,32 +95,49 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full border border-brand-cyan/30 bg-brand/20 px-2.5 py-0.5 font-mono text-[10px] text-brand-cyan">
-                  {trackObj?.shortTitle}
-                </span>
+                {trackLabels.map((lbl) => (
+                  <span
+                    key={lbl}
+                    className="rounded-full border border-brand-cyan/30 bg-brand/20 px-2.5 py-0.5 font-mono text-[10px] text-brand-cyan"
+                  >
+                    {lbl}
+                  </span>
+                ))}
                 <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-fg-muted">
                   Month {user.currentMonth} / 6
                 </span>
               </div>
+              {user.companyEmail && (
+                <p className="mt-2 truncate font-mono text-[11px] text-emerald-300">
+                  {user.companyEmail}
+                </p>
+              )}
 
               {/* Navigation Links */}
               <nav className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-1">
                 {PORTAL_NAV.map((item) => {
                   const Icon = item.icon;
                   const active = pathname === item.href;
+                  const locked =
+                    !isOnboarded && (item.href === "/profile" || item.href === "/performance");
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all sm:text-sm",
+                        "flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all sm:text-sm",
                         active
                           ? "bg-brand text-white shadow-md shadow-brand/25"
+                          : locked
+                          ? "text-fg-subtle hover:bg-white/[0.03]"
                           : "text-fg-muted hover:bg-white/[0.05] hover:text-white"
                       )}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {locked && <Lock className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
                     </Link>
                   );
                 })}

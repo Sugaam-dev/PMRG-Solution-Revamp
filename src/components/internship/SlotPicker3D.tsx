@@ -46,7 +46,7 @@ export function SlotPicker3D({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-semibold text-fg-muted sm:text-sm">
-            Select a 1-Hour Interview / Interaction Slot
+            Select a 1-Hour Interaction Slot
           </p>
           <p className="text-[11px] text-fg-subtle">
             Faded slots are already reserved by other students

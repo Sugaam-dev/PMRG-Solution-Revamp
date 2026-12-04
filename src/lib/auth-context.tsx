@@ -5,14 +5,15 @@ import type {
   InternProfile,
   InterviewDay,
   InterviewSlot,
+  MilestoneItem,
   TechnicalTrack,
-  TechnicalTrackId,
   UserRole,
 } from "@/types/internship";
 import {
   ADMIN_CONFIGURED_INTERVIEW_DAYS,
   DEFAULT_EVALUATIONS,
   DEFAULT_MILESTONES,
+  INTERNSHIP_FAQS,
   TECHNICAL_TRACKS,
 } from "@/lib/internship-data";
 
@@ -39,6 +40,8 @@ export type AdminConfig = {
   customDays: InterviewDay[];
   rubricWeights: { id: string; label: string; weight: number }[];
   tracks: TechnicalTrack[];
+  faqs: { q: string; a: string }[];
+  milestones: MilestoneItem[];
 };
 
 const DEFAULT_ADMIN_CONFIG: AdminConfig = {
@@ -54,7 +57,7 @@ const DEFAULT_ADMIN_CONFIG: AdminConfig = {
   couponDiscountPercent: 0,
   cutoffScore: 70,
   minAttendance: 85,
-  weeklyEffortTarget: "20–25 hrs/week",
+  weeklyEffortTarget: "35–40 hrs/week",
   blockedSlotIds: [],
   customDays: ADMIN_CONFIGURED_INTERVIEW_DAYS,
   rubricWeights: DEFAULT_EVALUATIONS.map((e) => ({
@@ -63,6 +66,8 @@ const DEFAULT_ADMIN_CONFIG: AdminConfig = {
     weight: e.weight,
   })),
   tracks: TECHNICAL_TRACKS,
+  faqs: INTERNSHIP_FAQS.map((f) => ({ q: f.q, a: f.a })),
+  milestones: DEFAULT_MILESTONES,
 };
 
 export type RegisterPayload = {
@@ -73,8 +78,9 @@ export type RegisterPayload = {
   degree: string;
   graduationYear: string;
   city: string;
-  track: TechnicalTrackId;
+  tracks: string[];
   resumeName: string;
+  resumeDataUrl?: string;
   bookedSlot: InterviewSlot;
 };
 
@@ -93,6 +99,7 @@ type AuthContextValue = {
   updateAdminConfig: (patch: Partial<AdminConfig>) => void;
   toggleAdminBlockedSlot: (slotId: string) => void;
   markInteractionCompleted: () => void;
+  assignCompanyEmail: (companyEmail: string) => void;
   payFirstInstallment: (method: string, transactionId: string) => void;
   paySecondInstallment: (method: string, transactionId: string) => void;
   toggleMilestone: (id: string) => void;
@@ -102,13 +109,14 @@ const DEMO_PROFILE: InternProfile = {
   internId: "PMRG-2026-0418",
   fullName: "Aarav Sharma",
   email: "aarav.sharma@student.edu.in",
+  companyEmail: "aarav.sharma@pmrgsolution.com",
   emailVerified: true,
   phone: "+91 98765 43210",
   college: "National Institute of Technology",
   degree: "B.Tech Computer Science & Engineering",
   graduationYear: "2027",
   city: "Pune, Maharashtra",
-  track: "agentic-ai",
+  tracks: ["fullstack-web", "agentic-ai"],
   cohort: "Summer–Autumn 2026 Cohort",
   currentMonth: 4,
   attendancePercent: 92,
@@ -133,6 +141,7 @@ const DEMO_PROFILE: InternProfile = {
     isBookedByOther: false,
   },
   interactionStatus: "completed",
+  onboardingStage: "onboarded",
   installments: [
     {
       id: "m1-3",
@@ -223,13 +232,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return "admin";
     }
     persistRole("student");
-    if (user && user.email.toLowerCase() === clean) return "student";
+    if (
+      user &&
+      (user.email.toLowerCase() === clean ||
+        user.companyEmail?.toLowerCase() === clean)
+    ) {
+      return "student";
+    }
     const namePart = email.split("@")[0]?.replace(/[._-]/g, " ") || "Student";
     const formattedName = namePart.replace(/\b\w/g, (c) => c.toUpperCase());
     persist({
       ...DEMO_PROFILE,
       fullName: formattedName,
       email: email.trim(),
+      companyEmail: clean.endsWith("@pmrgsolution.com")
+        ? email.trim()
+        : `${namePart.toLowerCase().replace(/\s+/g, ".")}@pmrgsolution.com`,
     });
     return "student";
   };
@@ -254,7 +272,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       degree: payload.degree.trim(),
       graduationYear: payload.graduationYear,
       city: payload.city.trim(),
-      track: payload.track,
+      tracks: payload.tracks,
       cohort: "2026 Open Cohort",
       currentMonth: 1,
       attendancePercent: 100,
@@ -263,6 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       githubUrl: "",
       linkedinUrl: "",
       resumeName: payload.resumeName,
+      resumeDataUrl: payload.resumeDataUrl,
       upiOrBank: "",
       bankIfsc: "",
       pathway: "pending-review",
@@ -271,6 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       capstoneRepo: "",
       bookedSlot: payload.bookedSlot,
       interactionStatus: "slot-selected",
+      onboardingStage: "slot-booked",
       installments: [
         {
           id: "m1-3",
@@ -336,7 +356,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const markInteractionCompleted = () => {
     if (!user) return;
-    persist({ ...user, interactionStatus: "completed" });
+    persist({
+      ...user,
+      interactionStatus: "completed",
+      onboardingStage:
+        user.onboardingStage === "slot-booked" ? "selected" : user.onboardingStage,
+    });
+  };
+
+  const assignCompanyEmail = (companyEmail: string) => {
+    if (!user) return;
+    const clean = companyEmail.trim();
+    if (!clean) return;
+    persist({
+      ...user,
+      companyEmail: clean,
+      onboardingStage: "onboarded",
+    });
   };
 
   const payFirstInstallment = (method: string, transactionId: string) => {
@@ -349,6 +385,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     persist({
       ...user,
       interactionStatus: "completed",
+      onboardingStage: user.companyEmail ? "onboarded" : "paid-awaiting-email",
       installments: user.installments.map((inst) =>
         inst.id === "m1-3"
           ? {
@@ -416,6 +453,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updateAdminConfig,
         toggleAdminBlockedSlot,
         markInteractionCompleted,
+        assignCompanyEmail,
         payFirstInstallment,
         paySecondInstallment,
         toggleMilestone,

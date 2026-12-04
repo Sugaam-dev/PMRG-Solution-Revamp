@@ -15,7 +15,10 @@ export function InternIDCard3D({ user }: { user: InternProfile }) {
 
   const holoBg = useMotionTemplate`radial-gradient(320px circle at ${holoX}% ${holoY}%, rgba(56,189,248,0.28), rgba(99,102,241,0.12) 45%, transparent 72%)`;
 
-  const trackObj = TECHNICAL_TRACKS.find((t) => t.id === user.track);
+  const trackLabels = (user.tracks || [])
+    .map((id) => TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle)
+    .filter(Boolean)
+    .join(", ");
 
   function handleMove(e: React.MouseEvent<HTMLDivElement>) {
     if (!ref.current) return;
@@ -74,8 +77,8 @@ export function InternIDCard3D({ user }: { user: InternProfile }) {
 
           <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/30 p-3 text-xs">
             <div>
-              <p className="font-mono text-[9px] uppercase text-fg-subtle">Track</p>
-              <p className="font-semibold text-white truncate">{trackObj?.shortTitle}</p>
+              <p className="font-mono text-[9px] uppercase text-fg-subtle">Tracks</p>
+              <p className="font-semibold text-white truncate">{trackLabels || "General"}</p>
             </div>
             <div>
               <p className="font-mono text-[9px] uppercase text-fg-subtle">Pathway</p>

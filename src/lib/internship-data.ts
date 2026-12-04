@@ -6,7 +6,7 @@ import type {
 } from "@/types/internship";
 
 export const PROGRAMME_METRICS = [
-  { label: "Programme Duration", value: "6 Months", detail: "Hybrid · 20–25 hrs/week" },
+  { label: "Programme Duration", value: "6 Months", detail: "Hybrid · 35–40 hrs/week" },
   { label: "Programme Fee", value: "₹4,000/mo", detail: "Paid in two 3-month blocks" },
   { label: "PPO Stipend (M4–6)", value: "₹12,000/mo", detail: "Merit-based live projects" },
   { label: "Full-Time Offer", value: "₹3–4 LPA", detail: "Indicative annual CTC" },
@@ -14,23 +14,49 @@ export const PROGRAMME_METRICS = [
 
 export const TECHNICAL_TRACKS: TechnicalTrack[] = [
   {
-    id: "ai-ml",
-    title: "AI & Machine Learning",
-    shortTitle: "AI & ML",
+    id: "fullstack-web",
+    title: "Full-Stack Web Development",
+    shortTitle: "Full-Stack Web",
     badge: "Track 01",
-    tagline: "Python data engineering, model evaluation & responsible AI.",
+    tagline: "React, Next.js, TypeScript, Node.js & production REST APIs.",
     description:
-      "Master end-to-end ML pipelines—from data cleaning and feature engineering to model benchmarking, error analysis, and production-ready inference APIs.",
-    tools: ["Python", "Scikit-Learn", "PyTorch", "Pandas", "FastAPI"],
-    capstoneExample: "Customer Churn & Telecom Fault Predictor with Explainability Dashboard",
+      "Build responsive, accessible web applications end-to-end—covering modern React UI, state management, backend APIs, authentication, and cloud deployment.",
+    tools: ["React", "Next.js", "TypeScript", "Node.js", "PostgreSQL"],
+    capstoneExample: "Multi-Role SaaS Portal with Auth, Analytics & Billing",
     accentGradient: "from-blue-500/20 via-cyan-400/10 to-transparent",
     glowColor: "rgba(56, 189, 248, 0.35)",
+  },
+  {
+    id: "backend-microservices",
+    title: "Backend & Microservices",
+    shortTitle: "Backend",
+    badge: "Track 02",
+    tagline: "Java / Spring Boot, Python, Go, database design & Docker.",
+    description:
+      "Architect reliable REST APIs, microservices, relational schemas, caching, and containerized deployments with clean logging and automated integration tests.",
+    tools: ["Java / Spring Boot", "Python / Go", "PostgreSQL", "REST APIs", "Docker"],
+    capstoneExample: "Multi-Tenant Telemetry & Billing Microservice",
+    accentGradient: "from-cyan-500/20 via-blue-500/10 to-transparent",
+    glowColor: "rgba(37, 99, 235, 0.35)",
+  },
+  {
+    id: "ai-ml-analytics",
+    title: "AI, ML & Data Analytics",
+    shortTitle: "AI / ML / Analytics",
+    badge: "Track 03",
+    tagline: "Python, R, SQL, Scikit-Learn, PyTorch & BI dashboards.",
+    description:
+      "Master end-to-end data & ML pipelines—from SQL/Pandas data wrangling and statistical analysis in Python or R to model evaluation and inference APIs.",
+    tools: ["Python / R", "Scikit-Learn", "PyTorch", "SQL & BI", "FastAPI"],
+    capstoneExample: "Customer Churn & Telecom Fault Predictor with BI Dashboard",
+    accentGradient: "from-sky-400/20 via-blue-600/10 to-transparent",
+    glowColor: "rgba(14, 165, 233, 0.35)",
   },
   {
     id: "agentic-ai",
     title: "Agentic AI & Copilots",
     shortTitle: "Agentic AI",
-    badge: "Track 02",
+    badge: "Track 04",
     tagline: "Prompts, tool-use, RAG retrieval & human-in-the-loop review.",
     description:
       "Design autonomous multi-step AI agents that query enterprise knowledge bases, invoke tools safely, pass evaluation rubrics, and escalate to human reviewers.",
@@ -40,30 +66,30 @@ export const TECHNICAL_TRACKS: TechnicalTrack[] = [
     glowColor: "rgba(99, 102, 241, 0.35)",
   },
   {
-    id: "backend-analytics",
-    title: "Backend or Analytics",
-    shortTitle: "Backend / Analytics",
-    badge: "Track 03",
-    tagline: "Java, Python, Go or R through working services & data pipelines.",
+    id: "mobile-dev",
+    title: "Mobile App Development",
+    shortTitle: "Mobile Dev",
+    badge: "Track 05",
+    tagline: "React Native, Flutter & native Android / iOS prototypes.",
     description:
-      "Architect reliable REST APIs, Spring Boot or Python/Go microservices, database schemas, and analytical reporting with clean logging, automated tests, and containerized deployments.",
-    tools: ["Java / Spring Boot", "Python / Go / R", "PostgreSQL", "REST APIs", "Docker"],
-    capstoneExample: "Multi-Tenant Telemetry & Billing Analytics Service",
-    accentGradient: "from-cyan-500/20 via-blue-500/10 to-transparent",
-    glowColor: "rgba(37, 99, 235, 0.35)",
+      "Design and ship smooth cross-platform mobile apps with offline-first storage, push notifications, API integration, and store-ready release builds.",
+    tools: ["React Native", "Flutter", "TypeScript / Dart", "REST APIs", "Mobile UI"],
+    capstoneExample: "Field-Ops & Attendance Mobile App with Live Sync",
+    accentGradient: "from-blue-600/20 via-indigo-400/10 to-transparent",
+    glowColor: "rgba(59, 130, 246, 0.35)",
   },
   {
-    id: "mobile-qa",
-    title: "Mobile or Quality Engineering",
-    shortTitle: "Mobile / QA",
-    badge: "Track 04",
-    tagline: "Android/iOS prototypes or test design & automation evidence.",
+    id: "qa-automation",
+    title: "Quality Engineering & QA",
+    shortTitle: "QA Automation",
+    badge: "Track 06",
+    tagline: "Playwright, API testing, STLC & CI/CD regression suites.",
     description:
-      "Build responsive cross-platform mobile experiences or engineer automated UI/API regression suites with defect triage and release sign-off evidence.",
-    tools: ["React Native / Flutter", "Playwright", "Postman", "CI/CD", "STLC"],
-    capstoneExample: "Field-Ops Mobile App + Automated E2E Regression Suite",
-    accentGradient: "from-sky-400/20 via-blue-600/10 to-transparent",
-    glowColor: "rgba(14, 165, 233, 0.35)",
+      "Engineer automated UI and API test suites, design structured test plans, triage defects, and deliver verifiable release sign-off evidence.",
+    tools: ["Playwright", "Postman", "STLC", "API Testing", "CI/CD"],
+    capstoneExample: "Automated End-to-End Web & API Regression Framework",
+    accentGradient: "from-teal-500/20 via-cyan-500/10 to-transparent",
+    glowColor: "rgba(20, 184, 166, 0.35)",
   },
 ];
 
@@ -118,7 +144,7 @@ export const COMMON_FOUNDATION = [
   {
     step: "02",
     title: "Build Software",
-    description: "Requirements breakdown, user stories, Git workflows, REST APIs, PR reviews, and deployment basics.",
+    description: "Requirements breakdown, user stories, REST APIs, code reviews, and deployment basics.",
   },
   {
     step: "03",
@@ -152,7 +178,7 @@ export const DEFAULT_EVALUATIONS: EvaluationCategory[] = [
     label: "SDLC, STLC & Agile Practice",
     weight: 20,
     score: 17,
-    description: "Git discipline, sprint ceremonies, test evidence, and documentation.",
+    description: "Sprint ceremonies, test evidence, code quality, and documentation.",
   },
   {
     id: "corporate-readiness",
@@ -174,8 +200,8 @@ export const DEFAULT_MILESTONES: MilestoneItem[] = [
   {
     id: "m1-induction",
     phase: "foundation",
-    title: "Corporate Induction & Git Workflow",
-    subtitle: "Environment setup, branching, PR etiquette & documentation",
+    title: "Corporate Induction & Engineering Setup",
+    subtitle: "Workspace setup, coding standards, documentation & team etiquette",
     status: "completed",
   },
   {
@@ -211,7 +237,7 @@ export const DEFAULT_MILESTONES: MilestoneItem[] = [
 export const INTERNSHIP_FAQS = [
   {
     q: "Who can register for the PMRG Internship Programme?",
-    a: "Students from any college or university across India (B.Tech, B.E., BCA, MCA, B.Sc/M.Sc CS/IT, or recent graduates) can register. The programme is open to all colleges and runs in a semester-friendly hybrid format (20–25 hours/week).",
+    a: "Students from any college or university across India (B.Tech, B.E., BCA, MCA, B.Sc/M.Sc CS/IT, or recent graduates) can register. The programme is open to all colleges and runs in a hybrid format (35–40 hours/week).",
   },
   {
     q: "What happens right after I register and upload my resume?",

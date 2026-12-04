@@ -110,14 +110,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 })}
               </nav>
 
-              <div className="mt-5 border-t border-white/10 pt-4 space-y-2">
-                <Link
-                  href="/register"
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-semibold text-fg-muted hover:border-brand-cyan/40 hover:text-white"
-                >
-                  <span>Registration Form</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
+              <div className="mt-5 border-t border-white/10 pt-4">
                 <button
                   type="button"
                   onClick={() => {

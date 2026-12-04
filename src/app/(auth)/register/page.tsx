@@ -29,19 +29,20 @@ import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { SlotPicker3D } from "@/components/internship/SlotPicker3D";
 import { TECHNICAL_TRACKS } from "@/lib/internship-data";
 import { useAuth } from "@/lib/auth-context";
-import type { InterviewSlot, TechnicalTrackId } from "@/types/internship";
+import type { InterviewSlot } from "@/types/internship";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
   { num: 1, label: "Account" },
   { num: 2, label: "Details & Resume" },
-  { num: 3, label: "Interview Slot" },
+  { num: 3, label: "Interaction Slot" },
 ] as const;
 
 function RegisterFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { registerWithSlot, bookedSlotIds } = useAuth();
+  const { registerWithSlot, bookedSlotIds, adminConfig } = useAuth();
+  const availableTracks = adminConfig.tracks;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [showPass, setShowPass] = useState(false);
@@ -58,19 +59,27 @@ function RegisterFormInner() {
   const [degree, setDegree] = useState("B.Tech Computer Science");
   const [graduationYear, setGraduationYear] = useState("2027");
   const [city, setCity] = useState("");
-  const [track, setTrack] = useState<TechnicalTrackId>("ai-ml");
+  const [selectedTracks, setSelectedTracks] = useState<string[]>(["fullstack-web"]);
   const [resumeName, setResumeName] = useState("");
+  const [resumeDataUrl, setResumeDataUrl] = useState<string | undefined>(undefined);
 
   // Step 3 fields (3D Interview Slot)
   const [selectedSlot, setSelectedSlot] = useState<InterviewSlot | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(true);
 
   useEffect(() => {
-    const qTrack = searchParams.get("track") as TechnicalTrackId | null;
+    const qTrack = searchParams.get("track");
     if (qTrack && TECHNICAL_TRACKS.some((t) => t.id === qTrack)) {
-      setTrack(qTrack);
+      setSelectedTracks((prev) => (prev.includes(qTrack) ? prev : [qTrack, ...prev]));
     }
   }, [searchParams]);
+
+  function toggleTrack(id: string) {
+    setSelectedTracks((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+    setError("");
+  }
 
   const passwordStrength =
     password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 10 ? 2 : 3;
@@ -90,6 +99,7 @@ function RegisterFormInner() {
     if (!degree.trim()) return setError("Please enter your degree / branch.");
     if (!city.trim()) return setError("Please enter your city.");
     if (!resumeName.trim()) return setError("Please upload your resume (PDF or DOCX) to continue.");
+    if (selectedTracks.length === 0) return setError("Please select at least one technical track.");
     setStep(3);
   }
 
@@ -98,6 +108,15 @@ function RegisterFormInner() {
     if (file) {
       setResumeName(file.name);
       setError("");
+      if (file.size <= 2 * 1024 * 1024) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string") setResumeDataUrl(reader.result);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setResumeDataUrl(undefined);
+      }
     }
   }
 
@@ -118,14 +137,18 @@ function RegisterFormInner() {
       degree,
       graduationYear,
       city,
-      track,
+      tracks: selectedTracks,
       resumeName,
+      resumeDataUrl,
       bookedSlot: selectedSlot,
     });
     router.push("/dashboard");
   }
 
-  const selectedTrack = TECHNICAL_TRACKS.find((t) => t.id === track) || TECHNICAL_TRACKS[0];
+  const selectedTrackLabels = availableTracks
+    .filter((t) => selectedTracks.includes(t.id))
+    .map((t) => t.shortTitle)
+    .join(", ");
 
   return (
     <div
@@ -174,8 +197,8 @@ function RegisterFormInner() {
                     : "border-white/10 bg-white/[0.03] text-fg-subtle"
                 )}
               >
-                <span className="font-mono">{done ? "✓" : `0${s.num}`}</span>
-                <span className="hidden sm:inline">{s.label}</span>
+                {done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
+                <span>{s.label}</span>
               </div>
             );
           })}
@@ -401,19 +424,24 @@ function RegisterFormInner() {
               </div>
             </div>
 
-            {/* Row 3: 4 Technical Tracks across 4 columns on desktop */}
+            {/* Row 3: 6 Technical Tracks (Multi-Select) */}
             <div>
-              <label className="block text-xs font-semibold text-fg-muted mb-2">
-                Choose Primary Technical Track
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {TECHNICAL_TRACKS.map((t) => {
-                  const active = track === t.id;
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-fg-muted">
+                  Choose Technical Tracks (Select 1 or more)
+                </label>
+                <span className="font-mono text-[11px] font-semibold text-brand-cyan">
+                  {selectedTracks.length} selected
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {availableTracks.map((t) => {
+                  const active = selectedTracks.includes(t.id);
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setTrack(t.id)}
+                      onClick={() => toggleTrack(t.id)}
                       className={cn(
                         "flex flex-col items-start rounded-xl border p-3.5 text-left transition-all",
                         active
@@ -425,7 +453,11 @@ function RegisterFormInner() {
                         <span className="font-mono text-[10px] uppercase text-brand-cyan">
                           {t.badge}
                         </span>
-                        <Cpu className="h-3.5 w-3.5 text-brand-light" />
+                        {active ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                        ) : (
+                          <Cpu className="h-3.5 w-3.5 text-brand-light" />
+                        )}
                       </div>
                       <p className="mt-1.5 text-sm font-bold text-white">{t.shortTitle}</p>
                       <p className="mt-0.5 text-[11px] text-fg-muted line-clamp-2">{t.tagline}</p>
@@ -445,7 +477,7 @@ function RegisterFormInner() {
                 <ArrowLeft className="h-4 w-4" /> Back
               </Button>
               <Button type="button" size="lg" onClick={nextFromStep2} className="w-full sm:w-auto sm:min-w-[260px]">
-                Choose Interview Slot
+                Choose Interaction Slot
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -488,7 +520,7 @@ function RegisterFormInner() {
                   Applicant: <strong className="text-white">{fullName}</strong>
                 </p>
                 <p className="text-fg-muted">
-                  Track: <strong className="text-brand-cyan">{selectedTrack.shortTitle}</strong>
+                  Tracks: <strong className="text-brand-cyan">{selectedTrackLabels}</strong>
                 </p>
                 <p className="text-fg-muted truncate">
                   Resume: <strong className="text-white">{resumeName}</strong>

@@ -1,16 +1,31 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import { Award, Briefcase, Code2, IndianRupee, Layers, Sparkles } from "lucide-react";
 
 export function Orbit3DShowcase() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const rotateX = useSpring(useMotionValue(6), { stiffness: 180, damping: 22 });
-  const rotateY = useSpring(useMotionValue(-10), { stiffness: 180, damping: 22 });
+  const [enable3D, setEnable3D] = useState(false);
+
+  const rotateX = useSpring(useMotionValue(0), { stiffness: 180, damping: 22 });
+  const rotateY = useSpring(useMotionValue(0), { stiffness: 180, damping: 22 });
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const update = () => {
+      const active = mq.matches;
+      setEnable3D(active);
+      rotateX.set(active ? 6 : 0);
+      rotateY.set(active ? -10 : 0);
+    };
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [rotateX, rotateY]);
 
   function handleMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (!containerRef.current) return;
+    if (!enable3D || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
@@ -19,6 +34,7 @@ export function Orbit3DShowcase() {
   }
 
   function handleLeave() {
+    if (!enable3D) return;
     rotateX.set(6);
     rotateY.set(-10);
   }
@@ -28,22 +44,26 @@ export function Orbit3DShowcase() {
       ref={containerRef}
       onMouseMove={handleMove}
       onMouseLeave={handleLeave}
-      style={{ perspective: 1400 }}
+      style={enable3D ? { perspective: 1400 } : undefined}
       className="relative mx-auto w-full max-w-[540px] py-4 sm:py-6 select-none"
     >
-      {/* Ambient 3D backdrop halo */}
+      {/* Ambient backdrop halo */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-4 rounded-full bg-gradient-to-tr from-brand/30 via-brand-cyan/20 to-indigo-500/20 blur-3xl"
       />
 
       <motion.div
-        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+        style={
+          enable3D
+            ? { rotateX, rotateY, transformStyle: "preserve-3d" }
+            : undefined
+        }
         className="relative rounded-3xl border border-brand-cyan/30 bg-gradient-to-br from-[#0F1B38]/95 via-[#091229]/95 to-[#040814]/95 p-5 sm:p-7 shadow-[0_30px_80px_rgba(2,6,23,0.85)]"
       >
         {/* Top bar */}
         <div
-          style={{ transform: "translateZ(20px)" }}
+          style={enable3D ? { transform: "translateZ(20px)" } : undefined}
           className="flex items-center justify-between border-b border-white/10 pb-4"
         >
           <div className="flex items-center gap-2.5">
@@ -62,12 +82,15 @@ export function Orbit3DShowcase() {
           </span>
         </div>
 
-        {/* Floating 3D Phase Cards */}
-        <div className="mt-5 space-y-3.5" style={{ transformStyle: "preserve-3d" }}>
+        {/* Phase Cards */}
+        <div
+          className="mt-5 space-y-3.5"
+          style={enable3D ? { transformStyle: "preserve-3d" } : undefined}
+        >
           <motion.div
-            animate={{ y: [0, -4, 0] }}
+            animate={enable3D ? { y: [0, -4, 0] } : undefined}
             transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-            style={{ transform: "translateZ(36px)" }}
+            style={enable3D ? { transform: "translateZ(36px)" } : undefined}
             className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-md"
           >
             <div className="flex items-start justify-between gap-3">
@@ -77,7 +100,7 @@ export function Orbit3DShowcase() {
                 </div>
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-sky-300">
-                    Months 1 – 3 · Foundation & Track
+                    Months 1 – 3 · Foundation &amp; Track
                   </p>
                   <p className="text-sm font-semibold text-white">
                     Engineering Sprints + Integrated Capstone
@@ -91,9 +114,9 @@ export function Orbit3DShowcase() {
           </motion.div>
 
           <motion.div
-            animate={{ y: [0, 4, 0] }}
+            animate={enable3D ? { y: [0, 4, 0] } : undefined}
             transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut", delay: 0.4 }}
-            style={{ transform: "translateZ(52px)" }}
+            style={enable3D ? { transform: "translateZ(52px)" } : undefined}
             className="rounded-2xl border border-brand-cyan/40 bg-gradient-to-r from-brand/25 via-sky-500/15 to-transparent p-4 shadow-lg shadow-brand/10 backdrop-blur-md"
           >
             <div className="flex items-start justify-between gap-3">
@@ -106,7 +129,7 @@ export function Orbit3DShowcase() {
                     Months 4 – 6 · Merit PPO Track
                   </p>
                   <p className="text-sm font-semibold text-white">
-                    Supervised Live Projects & Paid Stipend
+                    Supervised Live Projects &amp; Paid Stipend
                   </p>
                 </div>
               </div>
@@ -117,9 +140,9 @@ export function Orbit3DShowcase() {
           </motion.div>
 
           <motion.div
-            animate={{ y: [0, -3, 0] }}
+            animate={enable3D ? { y: [0, -3, 0] } : undefined}
             transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
-            style={{ transform: "translateZ(30px)" }}
+            style={enable3D ? { transform: "translateZ(30px)" } : undefined}
             className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-md"
           >
             <div className="flex items-center justify-between gap-3">
@@ -145,7 +168,7 @@ export function Orbit3DShowcase() {
 
         {/* Bottom Floating Pill */}
         <div
-          style={{ transform: "translateZ(42px)" }}
+          style={enable3D ? { transform: "translateZ(42px)" } : undefined}
           className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 text-xs text-fg-muted"
         >
           <span className="flex items-center gap-1.5">
@@ -153,7 +176,7 @@ export function Orbit3DShowcase() {
             70/100 + 85% Attendance for PPO
           </span>
           <span className="flex items-center gap-1 font-mono text-[11px] text-sky-300">
-            <Sparkles className="h-3.5 w-3.5" /> Hybrid · 20–25 hrs/wk
+            <Sparkles className="h-3.5 w-3.5" /> Hybrid · 35–40 hrs/wk
           </span>
         </div>
       </motion.div>

@@ -1,10 +1,13 @@
 export type UserRole = "student" | "admin";
 
 export type TechnicalTrackId =
-  | "ai-ml"
+  | "fullstack-web"
+  | "backend-microservices"
+  | "ai-ml-analytics"
   | "agentic-ai"
-  | "backend-analytics"
-  | "mobile-qa";
+  | "mobile-dev"
+  | "qa-automation"
+  | (string & {});
 
 export type TechnicalTrack = {
   id: TechnicalTrackId;
@@ -66,17 +69,24 @@ export type InterviewDay = {
   slots: InterviewSlot[];
 };
 
+export type OnboardingStage =
+  | "slot-booked"
+  | "selected"
+  | "paid-awaiting-email"
+  | "onboarded";
+
 export type InternProfile = {
   internId: string;
   fullName: string;
-  email: string;
+  email: string; // Personal email used at registration
+  companyEmail?: string; // Provisioned @pmrgsolution.com after payment
   emailVerified: boolean;
   phone: string;
   college: string;
   degree: string;
   graduationYear: string;
   city: string;
-  track: TechnicalTrackId;
+  tracks: string[];
   cohort: string;
   currentMonth: number; // 1..6
   attendancePercent: number;
@@ -85,6 +95,7 @@ export type InternProfile = {
   githubUrl: string;
   linkedinUrl: string;
   resumeName: string;
+  resumeDataUrl?: string;
   upiOrBank: string;
   bankIfsc: string;
   pathway: "pending-review" | "ppo" | "improvement";
@@ -93,6 +104,7 @@ export type InternProfile = {
   capstoneRepo: string;
   bookedSlot: InterviewSlot | null;
   interactionStatus: "slot-selected" | "completed";
+  onboardingStage: OnboardingStage;
   meetingLink?: string;
   meetingEmailSent?: boolean;
   installments: InstallmentRecord[];

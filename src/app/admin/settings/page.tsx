@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/Button";
 import type { TechnicalTrackId } from "@/types/internship";
 import { cn } from "@/lib/utils";
 
+type SettingsTab = "pricing" | "rubric" | "tracks" | "faqs";
+
 export default function AdminSettingsPage() {
   const { adminConfig, updateAdminConfig } = useAuth();
+  const [activeTab, setActiveTab] = useState<SettingsTab>("pricing");
   const [saved, setSaved] = useState(false);
 
   const [cohortName, setCohortName] = useState(adminConfig.cohortName);
@@ -29,6 +32,7 @@ export default function AdminSettingsPage() {
   const [weeklyEffortTarget, setWeeklyEffortTarget] = useState(adminConfig.weeklyEffortTarget);
   const [rubricWeights, setRubricWeights] = useState(adminConfig.rubricWeights);
   const [tracks, setTracks] = useState(adminConfig.tracks);
+  const [faqs, setFaqs] = useState(adminConfig.faqs);
 
   const totalWeight = rubricWeights.reduce((sum, r) => sum + Number(r.weight || 0), 0);
 
@@ -49,6 +53,7 @@ export default function AdminSettingsPage() {
       weeklyEffortTarget,
       rubricWeights,
       tracks,
+      faqs,
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
@@ -71,7 +76,34 @@ export default function AdminSettingsPage() {
         </Button>
       </div>
 
+      {/* 4 Clean Sub-Tabs */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-[#0A132A] p-1.5 sm:grid-cols-4">
+        {(
+          [
+            { id: "pricing", label: "Pricing & Cohort" },
+            { id: "rubric", label: "Rubric & Cutoffs" },
+            { id: "tracks", label: `Tracks (${tracks.length})` },
+            { id: "faqs", label: `FAQs (${faqs.length})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={cn(
+              "rounded-xl px-3 py-2.5 text-xs font-bold transition-all",
+              activeTab === tab.id
+                ? "bg-brand text-white shadow"
+                : "text-fg-muted hover:text-white"
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Cohort, Pricing & Coupon */}
+      {activeTab === "pricing" && (
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
         <h2 className="text-base font-bold text-white">Cohort, Pricing &amp; Installment Rules</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -185,29 +217,54 @@ export default function AdminSettingsPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Evaluation Cutoffs & Editable Rubric Weights */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
-          <div className="flex items-center justify-between">
+      {activeTab === "rubric" && (
+      <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-white">Month-3 Rubric Weights</h2>
-            <span
-              className={cn(
-                "font-mono text-xs font-bold",
-                totalWeight === 100 ? "text-emerald-300" : "text-amber-300"
-              )}
-            >
-              Total: {totalWeight}%
-            </span>
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "font-mono text-xs font-bold",
+                  totalWeight === 100 ? "text-emerald-300" : "text-amber-300"
+                )}
+              >
+                Total: {totalWeight}%
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setRubricWeights((prev) => [
+                    ...prev,
+                    { id: `cat-${Date.now()}`, label: "New Rubric Category", weight: 0 },
+                  ])
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-brand-cyan/40 bg-brand/20 px-2.5 py-1 text-[10px] font-bold text-brand-cyan hover:bg-brand/30"
+              >
+                <Plus className="h-3 w-3" /> Add
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2.5">
             {rubricWeights.map((cat, idx) => (
               <div
                 key={cat.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2"
               >
-                <span className="text-xs font-medium text-white">{cat.label}</span>
+                <input
+                  type="text"
+                  value={cat.label}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setRubricWeights((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, label: val } : item))
+                    );
+                  }}
+                  className="flex-1 min-w-0 rounded-lg bg-transparent px-2 py-1 text-xs font-medium text-white focus:bg-[#0F1B38] focus:outline-none"
+                />
                 <div className="flex items-center gap-1.5 shrink-0">
                   <input
                     type="number"
@@ -220,9 +277,20 @@ export default function AdminSettingsPage() {
                         prev.map((item, i) => (i === idx ? { ...item, weight: val } : item))
                       );
                     }}
-                    className="w-16 rounded-lg border border-white/15 bg-[#0F1B38] px-2 py-1 text-right font-mono text-xs font-bold text-brand-cyan focus:outline-none"
+                    className="w-14 rounded-lg border border-white/15 bg-[#0F1B38] px-2 py-1 text-right font-mono text-xs font-bold text-brand-cyan focus:outline-none"
                   />
                   <span className="text-xs text-fg-subtle">%</span>
+                  {rubricWeights.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRubricWeights((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="text-rose-400 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -264,8 +332,10 @@ export default function AdminSettingsPage() {
             </div>
           </div>
         </div>
+      )}
 
         {/* Editable Technical Tracks */}
+        {activeTab === "tracks" && (
         <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-white">Editable Technical Tracks</h2>
@@ -338,7 +408,73 @@ export default function AdminSettingsPage() {
             ))}
           </div>
         </div>
+        )}
+
+      {/* Editable FAQs */}
+      {activeTab === "faqs" && (
+      <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold text-white">Internship FAQs (Add / Edit / Delete)</h2>
+            <p className="text-xs text-fg-muted">Updates the Q&amp;A section on /internship.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setFaqs((prev) => [
+                ...prev,
+                { q: "New Frequently Asked Question?", a: "Answer details here." },
+              ])
+            }
+            className="inline-flex items-center gap-1 rounded-full border border-brand-cyan/40 bg-brand/20 px-3 py-1.5 text-xs font-bold text-brand-cyan hover:bg-brand/30"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add FAQ
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {faqs.map((faq, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={faq.q}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFaqs((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, q: val } : item))
+                    );
+                  }}
+                  className="w-full rounded-lg border border-white/10 bg-[#0F1B38] px-3 py-1.5 text-xs font-bold text-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFaqs((prev) => prev.filter((_, i) => i !== idx))}
+                  title="Delete FAQ"
+                  className="text-rose-400 hover:text-rose-300"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={faq.a}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFaqs((prev) =>
+                    prev.map((item, i) => (i === idx ? { ...item, a: val } : item))
+                  );
+                }}
+                className="w-full rounded-lg border border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-fg-muted focus:outline-none"
+              />
+            </div>
+          ))}
+        </div>
       </div>
+      )}
     </form>
   );
 }

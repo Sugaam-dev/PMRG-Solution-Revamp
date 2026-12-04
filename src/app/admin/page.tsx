@@ -6,12 +6,15 @@ import {
   CalendarClock,
   CheckCircle2,
   CreditCard,
+  Download,
+  Eye,
   FileText,
   IndianRupee,
   MailCheck,
   Plus,
   Search,
   Send,
+  Trash2,
   UserPlus,
   Video,
   X,
@@ -26,10 +29,18 @@ type AdminStudentRow = {
   id: string;
   name: string;
   email: string;
+  companyEmail?: string;
+  phone: string;
   college: string;
+  degree: string;
+  graduationYear: string;
+  city: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
   track: string;
   slot: string;
   resume: string;
+  resumeDataUrl?: string;
   meetingLink: string;
   interactionDone: boolean;
   mentorName: string;
@@ -49,8 +60,15 @@ const INITIAL_SAMPLE_STUDENTS: AdminStudentRow[] = [
     id: "PMRG-2026-0412",
     name: "Sneha Kulkarni",
     email: "sneha.k@coep.ac.in",
+    companyEmail: "sneha.kulkarni@pmrgsolution.com",
+    phone: "+91 98230 11223",
     college: "COEP Technological University, Pune",
-    track: "AI & ML",
+    degree: "B.Tech Computer Engineering",
+    graduationYear: "2026",
+    city: "Pune, Maharashtra",
+    githubUrl: "https://github.com/sneha-k",
+    linkedinUrl: "https://linkedin.com/in/sneha-kulkarni",
+    track: "AI, ML & Analytics",
     slot: "Mon 08 Dec · 11:30 AM – 12:30 PM",
     resume: "Sneha_Kulkarni_Resume.pdf",
     meetingLink: "https://meet.google.com/pmrg-aiml-104",
@@ -69,8 +87,12 @@ const INITIAL_SAMPLE_STUDENTS: AdminStudentRow[] = [
     id: "PMRG-2026-0415",
     name: "Rohan Verma",
     email: "rohan.v@nitk.edu.in",
+    phone: "+91 97412 88990",
     college: "NIT Surathkal",
-    track: "Backend / Analytics",
+    degree: "B.Tech Information Technology",
+    graduationYear: "2027",
+    city: "Mangaluru, Karnataka",
+    track: "Backend",
     slot: "Wed 10 Dec · 04:00 PM – 05:00 PM",
     resume: "Rohan_Verma_CV.pdf",
     meetingLink: "",
@@ -88,15 +110,27 @@ const INITIAL_SAMPLE_STUDENTS: AdminStudentRow[] = [
 ];
 
 type InspectorTab = "interaction" | "progress" | "payments";
+type StageFilter = "all" | "needs-link" | "selected" | "awaiting-email" | "onboarded";
 
 export default function AdminStudentsPage() {
-  const { user, adminConfig, updateProfile, markInteractionCompleted } = useAuth();
+  const {
+    user,
+    adminConfig,
+    updateProfile,
+    markInteractionCompleted,
+    assignCompanyEmail,
+    payFirstInstallment,
+    paySecondInstallment,
+  } = useAuth();
   const [sampleList, setSampleList] = useState<AdminStudentRow[]>(INITIAL_SAMPLE_STUDENTS);
   const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState<StageFilter>("all");
   const [selectedId, setSelectedId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<InspectorTab>("interaction");
+  const [hasUnsaved, setHasUnsaved] = useState(false);
   const [toast, setToast] = useState("");
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
 
   // Add Student Modal state
   const [newName, setNewName] = useState("");
@@ -105,21 +139,34 @@ export default function AdminStudentsPage() {
   const [newTrack, setNewTrack] = useState(adminConfig.tracks[0]?.shortTitle || "AI & ML");
 
   const activeUserTrack =
-    adminConfig.tracks.find((t) => t.id === user?.track)?.shortTitle ||
-    TECHNICAL_TRACKS.find((t) => t.id === user?.track)?.shortTitle ||
-    "AI & ML";
+    (user?.tracks || [])
+      .map(
+        (id) =>
+          adminConfig.tracks.find((t) => t.id === id)?.shortTitle ||
+          TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle
+      )
+      .filter(Boolean)
+      .join(", ") || "Full-Stack Web";
 
   const activeUserRow: AdminStudentRow | null = user
     ? {
         id: user.internId,
         name: user.fullName,
         email: user.email,
+        companyEmail: user.companyEmail,
+        phone: user.phone,
         college: user.college,
+        degree: user.degree,
+        graduationYear: user.graduationYear,
+        city: user.city,
+        githubUrl: user.githubUrl,
+        linkedinUrl: user.linkedinUrl,
         track: activeUserTrack,
         slot: user.bookedSlot
           ? `${user.bookedSlot.dayLabel.slice(0, 3)} ${user.bookedSlot.dateLabel.replace(" 2026", "")} · ${user.bookedSlot.timeRange}`
           : "Not booked",
         resume: user.resumeName || "Resume_Uploaded.pdf",
+        resumeDataUrl: user.resumeDataUrl,
         meetingLink: user.meetingLink || "",
         interactionDone: user.interactionStatus === "completed",
         mentorName: user.mentorName,
@@ -142,12 +189,19 @@ export default function AdminStudentsPage() {
     ...sampleList,
   ];
 
-  const filtered = allStudents.filter(
-    (s) =>
+  const filtered = allStudents.filter((s) => {
+    const matchesSearch =
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.college.toLowerCase().includes(search.toLowerCase()) ||
-      s.id.toLowerCase().includes(search.toLowerCase())
-  );
+      s.id.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (stageFilter === "needs-link") return !s.meetingLink;
+    if (stageFilter === "selected") return s.interactionDone && s.installment1Status !== "paid";
+    if (stageFilter === "awaiting-email")
+      return s.installment1Status === "paid" && !(s.isActiveUser && user?.companyEmail);
+    if (stageFilter === "onboarded") return s.pathway === "ppo" || (s.isActiveUser && user?.onboardingStage === "onboarded");
+    return true;
+  });
 
   const selected =
     allStudents.find((s) => s.id === selectedId) || allStudents[0] || null;
@@ -164,6 +218,12 @@ export default function AdminStudentsPage() {
     "evaluating"
   );
   const [evalScores, setEvalScores] = useState<EvaluationCategory[]>(DEFAULT_EVALUATIONS);
+  const [companyEmailInput, setCompanyEmailInput] = useState("");
+  const [stipendPaidMap, setStipendPaidMap] = useState<Record<number, boolean>>({
+    4: false,
+    5: false,
+    6: false,
+  });
 
   useEffect(() => {
     if (!selected) return;
@@ -174,6 +234,11 @@ export default function AdminStudentsPage() {
     setPathwayInput(selected.pathway);
     setPpoStatusInput(selected.ppoStatus);
     setEvalScores(selected.evaluations);
+    const suggested = `${selected.name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@pmrgsolution.com`;
+    setCompanyEmailInput(
+      selected.isActiveUser && user?.companyEmail ? user.companyEmail : suggested
+    );
+    setHasUnsaved(false);
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allOpenSlots = adminConfig.customDays.flatMap((d) =>
@@ -183,6 +248,41 @@ export default function AdminStudentsPage() {
   function notify(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(""), 3200);
+  }
+
+  function handleDownloadResume(student: AdminStudentRow) {
+    if (student.resumeDataUrl) {
+      const a = document.createElement("a");
+      a.href = student.resumeDataUrl;
+      a.download = student.resume || "resume.pdf";
+      a.click();
+      notify(`Downloading ${student.resume}...`);
+      return;
+    }
+    const content = [
+      `PMRG INTERNSHIP APPLICANT PROFILE`,
+      `================================`,
+      `Intern ID: ${student.id}`,
+      `Name: ${student.name}`,
+      `Personal Email: ${student.email}`,
+      `Company Email: ${student.companyEmail || "Not assigned yet"}`,
+      `Phone: ${student.phone}`,
+      `College: ${student.college}`,
+      `Degree: ${student.degree} (${student.graduationYear})`,
+      `City: ${student.city}`,
+      `Tracks: ${student.track}`,
+      `GitHub: ${student.githubUrl || "N/A"}`,
+      `LinkedIn: ${student.linkedinUrl || "N/A"}`,
+      `Resume File: ${student.resume}`,
+    ].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${student.name.replace(/\s+/g, "_")}_Details.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(`Downloaded applicant summary for ${student.name}.`);
   }
 
   function handleSaveStudent(e: React.FormEvent) {
@@ -220,6 +320,7 @@ export default function AdminStudentsPage() {
       );
       notify(`Saved updates for ${selected.name}.`);
     }
+    setHasUnsaved(false);
   }
 
   function handleAddStudentManually(e: React.FormEvent) {
@@ -230,7 +331,11 @@ export default function AdminStudentsPage() {
       id,
       name: newName.trim(),
       email: newEmail.trim(),
+      phone: "Not provided",
       college: newCollege.trim() || "Open Cohort",
+      degree: "B.Tech / Graduate",
+      graduationYear: "2027",
+      city: "India",
       track: newTrack,
       slot: "To be scheduled",
       resume: "Manual_Entry_CV.pdf",
@@ -318,6 +423,33 @@ export default function AdminStudentsPage() {
         </div>
       )}
 
+      {/* Quick Stage Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: "all", label: `All (${allStudents.length})` },
+            { id: "needs-link", label: "Needs Meeting Link" },
+            { id: "selected", label: "Selected (Payment Due)" },
+            { id: "awaiting-email", label: "Needs Company Email" },
+            { id: "onboarded", label: "Onboarded" },
+          ] as const
+        ).map((pill) => (
+          <button
+            key={pill.id}
+            type="button"
+            onClick={() => setStageFilter(pill.id)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+              stageFilter === pill.id
+                ? "border-brand-cyan bg-brand/25 text-white"
+                : "border-white/10 bg-[#0A132A] text-fg-muted hover:border-white/25"
+            )}
+          >
+            {pill.label}
+          </button>
+        ))}
+      </div>
+
       {/* Main Split: Student List + Tabbed Inspector */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Student Selector List */}
@@ -369,6 +501,7 @@ export default function AdminStudentsPage() {
           {selected && (
             <form
               onSubmit={handleSaveStudent}
+              onChange={() => setHasUnsaved(true)}
               className="rounded-2xl border border-line-strong/30 bg-[#0A132A] p-6 space-y-5"
             >
               {/* Student Header */}
@@ -380,10 +513,39 @@ export default function AdminStudentsPage() {
                     {selected.email} · {selected.college}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs text-white">
-                  <FileText className="h-3.5 w-3.5 text-brand-cyan" />
-                  {selected.resume}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetailsModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-brand-cyan/40 bg-brand/20 px-3 py-1 text-xs font-semibold text-brand-cyan hover:bg-brand/30"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    View Details &amp; Resume
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadResume(selected)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-semibold text-white hover:border-brand-cyan/40"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-300" />
+                    Download Resume
+                  </button>
+                  {!selected.isActiveUser && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSampleList((prev) => prev.filter((r) => r.id !== selected.id));
+                        setSelectedId("");
+                        notify(`Deleted student record ${selected.name}.`);
+                      }}
+                      title="Delete student"
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* 3 Clean Inspector Tabs */}
@@ -477,7 +639,7 @@ export default function AdminStudentsPage() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      Mark Interaction Completed &amp; Unlock Payment
+                      Mark Student Selected &amp; Unlock Payment
                     </button>
                   )}
                 </div>
@@ -632,18 +794,131 @@ export default function AdminStudentsPage() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleTriggerInstallment2}
-                    className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
-                  >
-                    <CreditCard className="h-4 w-4" />
-                    Trigger Installment 2 Due Now
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {selected.isActiveUser && selected.installment1Status !== "paid" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          payFirstInstallment("Admin Verified (Bank/UPI)", `ADMIN_VER_${Date.now().toString().slice(-6)}`);
+                          notify("Marked Installment 1 Paid!");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Mark Installment 1 Paid
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleTriggerInstallment2}
+                      className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      Trigger Installment 2 Due Now
+                    </button>
+
+                    {selected.isActiveUser && selected.installment2Status !== "paid" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          paySecondInstallment("Admin Verified (Bank/UPI)", `ADMIN_VER_${Date.now().toString().slice(-6)}`);
+                          notify("Marked Installment 2 Paid!");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Mark Installment 2 Paid
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Months 4–6 Stipend Payout Toggles */}
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-white">
+                        Months 4–6 Stipend Payouts (₹{adminConfig.ppoStipend.toLocaleString("en-IN")}/mo)
+                      </p>
+                      <span className="font-mono text-[10px] text-fg-subtle">
+                        Click month to toggle Paid
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[4, 5, 6].map((m) => {
+                        const paid = !!stipendPaidMap[m];
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() =>
+                              setStipendPaidMap((prev) => ({ ...prev, [m]: !prev[m] }))
+                            }
+                            className={cn(
+                              "rounded-xl border p-3 text-left transition-all",
+                              paid
+                                ? "border-emerald-400/40 bg-emerald-500/15"
+                                : "border-white/10 bg-[#0A132A] hover:border-white/25"
+                            )}
+                          >
+                            <p className="font-mono text-[10px] text-fg-subtle">Month {m}</p>
+                            <p className="mt-0.5 text-xs font-bold text-white">
+                              ₹{adminConfig.ppoStipend.toLocaleString("en-IN")}
+                            </p>
+                            <p
+                              className={cn(
+                                "mt-1 font-mono text-[10px] font-semibold",
+                                paid ? "text-emerald-300" : "text-amber-300"
+                              )}
+                            >
+                              {paid ? "Paid ✓" : "Scheduled"}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {selected.isActiveUser && (
+                    <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.06] p-4 space-y-3">
+                      <div>
+                        <p className="font-mono text-[10px] font-bold uppercase text-emerald-300">
+                          Post-Payment Step · Company Email Provisioning
+                        </p>
+                        <p className="mt-0.5 text-xs text-fg-muted">
+                          Assign the student&apos;s official PMRG email to unlock full portal features (Performance, Milestones &amp; Profile) on their existing account.
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="email"
+                          value={companyEmailInput}
+                          onChange={(e) => setCompanyEmailInput(e.target.value)}
+                          placeholder="name@pmrgsolution.com"
+                          className="flex-1 rounded-xl border border-white/15 bg-[#060C1C] px-3.5 py-2 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            assignCompanyEmail(companyEmailInput);
+                            notify(`Assigned ${companyEmailInput} & unlocked full Intern Portal!`);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                        >
+                          <MailCheck className="h-4 w-4" />
+                          Assign Email &amp; Unlock Portal
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="border-t border-white/10 pt-4">
+              <div className="border-t border-white/10 pt-4 space-y-2">
+                {hasUnsaved && (
+                  <p className="text-center font-mono text-[11px] text-amber-300">
+                    You have unsaved edits — click below to save &amp; notify.
+                  </p>
+                )}
                 <Button type="submit" size="lg" className="w-full">
                   <Send className="h-4 w-4" />
                   Save Changes &amp; Notify Student
@@ -653,6 +928,112 @@ export default function AdminStudentsPage() {
           )}
         </div>
       </div>
+
+      {/* Student Full Details & Resume Preview Modal */}
+      {detailsModalOpen && selected && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-line-strong/40 bg-[#0A132A] p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase text-brand-cyan">{selected.id}</p>
+                <h3 className="text-xl font-bold text-white">{selected.name}</h3>
+                <p className="text-xs text-fg-muted">{selected.college}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadResume(selected)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-xs font-bold text-white hover:bg-brand/90"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download ({selected.resume})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailsModalOpen(false)}
+                  className="rounded-lg border border-white/10 p-1.5 text-fg-muted hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                { label: "Personal Email", val: selected.email },
+                { label: "Company Email", val: selected.companyEmail || "Not assigned yet" },
+                { label: "Phone / WhatsApp", val: selected.phone },
+                { label: "Degree & Branch", val: selected.degree },
+                { label: "Graduation Year", val: selected.graduationYear },
+                { label: "City / State", val: selected.city },
+                { label: "Selected Tracks", val: selected.track },
+                { label: "Booked Slot", val: selected.slot },
+                { label: "Mentor", val: selected.mentorName },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                >
+                  <p className="font-mono text-[10px] uppercase text-fg-subtle">{item.label}</p>
+                  <p className="mt-1 font-semibold text-white break-words">{item.val}</p>
+                </div>
+              ))}
+            </div>
+
+            {(selected.githubUrl || selected.linkedinUrl) && (
+              <div className="flex flex-wrap gap-3 text-xs">
+                {selected.githubUrl && (
+                  <a
+                    href={selected.githubUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-brand-cyan hover:underline"
+                  >
+                    GitHub: {selected.githubUrl}
+                  </a>
+                )}
+                {selected.linkedinUrl && (
+                  <a
+                    href={selected.linkedinUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-brand-cyan hover:underline"
+                  >
+                    LinkedIn: {selected.linkedinUrl}
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* Resume Preview */}
+            <div className="rounded-xl border border-white/10 bg-[#060C1C] p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-white">
+                  <FileText className="h-4 w-4 text-brand-cyan" />
+                  Resume Preview: {selected.resume}
+                </p>
+              </div>
+              {selected.resumeDataUrl && selected.resumeDataUrl.startsWith("data:application/pdf") ? (
+                <iframe
+                  src={selected.resumeDataUrl}
+                  title="Resume PDF Preview"
+                  className="h-[380px] w-full rounded-lg border border-white/10 bg-white"
+                />
+              ) : selected.resumeDataUrl ? (
+                <p className="text-xs text-fg-muted">
+                  File ready for download ({selected.resume}). Click{" "}
+                  <strong className="text-white">Download</strong> above to open it.
+                </p>
+              ) : (
+                <p className="text-xs text-fg-muted">
+                  Sample record / file larger than 2 MB — click{" "}
+                  <strong className="text-white">Download</strong> above to save the applicant dossier.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Student Manually Modal */}
       {addModalOpen && (

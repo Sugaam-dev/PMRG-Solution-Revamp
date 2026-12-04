@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, FileText, Save, ShieldCheck, Upload } from "lucide-react";
+import { CheckCircle2, FileText, Lock, Save, ShieldCheck, Upload } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { TECHNICAL_TRACKS } from "@/lib/internship-data";
 import { Button } from "@/components/ui/Button";
@@ -24,13 +24,36 @@ export default function ProfilePage() {
   const [githubUrl, setGithubUrl] = useState(user?.githubUrl || "");
   const [linkedinUrl, setLinkedinUrl] = useState(user?.linkedinUrl || "");
   const [resumeName, setResumeName] = useState(user?.resumeName || "");
+  const [resumeDataUrl, setResumeDataUrl] = useState<string | undefined>(user?.resumeDataUrl);
 
   // Section 3: Stipend Payout
   const [upiOrBank, setUpiOrBank] = useState(user?.upiOrBank || "");
   const [bankIfsc, setBankIfsc] = useState(user?.bankIfsc || "");
 
   if (!user) return null;
-  const trackObj = TECHNICAL_TRACKS.find((t) => t.id === user.track);
+  const trackLabels = (user.tracks || [])
+    .map((id) => TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle)
+    .filter(Boolean)
+    .join(", ");
+  const isOnboarded = (user.onboardingStage || "onboarded") === "onboarded";
+
+  if (!isOnboarded) {
+    return (
+      <div className="rounded-2xl border border-line bg-[#0A132A] p-8 text-center">
+        <Lock className="mx-auto h-9 w-9 text-brand-cyan" />
+        <h1 className="mt-3 text-xl font-bold text-white">Profile Unlocks After Onboarding</h1>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-fg-muted">
+          Once you complete Installment 1 and PMRG assigns your{" "}
+          <strong className="text-white">@pmrgsolution.com</strong> email, your full editable profile will unlock here.
+        </p>
+        <div className="mt-5">
+          <Button href="/dashboard" size="md">
+            Back to Dashboard
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   function markSaved(section: SectionKey) {
     setSavedSection(section);
@@ -47,7 +70,7 @@ export default function ProfilePage() {
 
   function handleSavePortfolio(e: React.FormEvent) {
     e.preventDefault();
-    updateProfile({ githubUrl, linkedinUrl, resumeName });
+    updateProfile({ githubUrl, linkedinUrl, resumeName, resumeDataUrl });
     markSaved("portfolio");
   }
 
@@ -59,7 +82,18 @@ export default function ProfilePage() {
 
   function handleResumeFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) setResumeName(file.name);
+    if (file) {
+      setResumeName(file.name);
+      if (file.size <= 2 * 1024 * 1024) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string") setResumeDataUrl(reader.result);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setResumeDataUrl(undefined);
+      }
+    }
   }
 
   return (
@@ -71,8 +105,8 @@ export default function ProfilePage() {
         </span>
         <h1 className="mt-1 text-2xl font-bold text-white">Personal &amp; Academic Details</h1>
         <p className="mt-1 text-xs text-fg-muted">
-          Intern ID: <strong className="font-mono text-white">{user.internId}</strong> · Track:{" "}
-          <strong className="text-brand-cyan">{trackObj?.title}</strong>
+          Intern ID: <strong className="font-mono text-white">{user.internId}</strong> · Tracks:{" "}
+          <strong className="text-brand-cyan">{trackLabels || "General"}</strong>
         </p>
       </div>
 
@@ -108,13 +142,24 @@ export default function ProfilePage() {
           </div>
           <div>
             <label className="block text-xs font-semibold text-fg-muted mb-1">
-              Email (Verified)
+              Personal Email (Registration &amp; Receipts)
             </label>
             <input
               type="email"
               disabled
               value={user.email}
               className="w-full rounded-xl border border-white/10 bg-white/[0.02] px-4 py-2.5 text-sm text-fg-subtle cursor-not-allowed"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-emerald-300 mb-1">
+              PMRG Company Email (Portal Login)
+            </label>
+            <input
+              type="email"
+              disabled
+              value={user.companyEmail || "Pending provisioning"}
+              className="w-full rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] px-4 py-2.5 font-mono text-xs text-emerald-200 cursor-not-allowed"
             />
           </div>
           <div>
