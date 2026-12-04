@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Calendar, CheckCircle2, Clock, Lock } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
+import { ADMIN_CONFIGURED_INTERVIEW_DAYS } from "@/lib/internship-data";
 import type { InterviewSlot } from "@/types/internship";
 import { cn } from "@/lib/utils";
 
@@ -29,8 +29,7 @@ export function SlotPicker3D({
   bookedSlotIds,
   onSelect,
 }: SlotPicker3DProps) {
-  const { adminConfig } = useAuth();
-  const days = adminConfig.customDays;
+  const days = ADMIN_CONFIGURED_INTERVIEW_DAYS;
   const [activeDayId, setActiveDayId] = useState(days[0]?.id || "");
   const [session, setSession] = useState<SessionFilter>("all");
 
@@ -53,7 +52,7 @@ export function SlotPicker3D({
           </p>
         </div>
         <span className="rounded-full border border-brand-cyan/30 bg-brand/15 px-3 py-1 font-mono text-[10px] font-semibold uppercase text-brand-cyan">
-          {adminConfig.slotDurationMinutes} Min / Slot
+          {activeDay.slots[0]?.durationMinutes || 60} Min / Slot
         </span>
       </div>
 

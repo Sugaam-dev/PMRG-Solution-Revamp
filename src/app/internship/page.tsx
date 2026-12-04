@@ -5,6 +5,7 @@ import { Reveal } from "@/components/animations/Reveal";
 import { Button } from "@/components/ui/Button";
 import { Orbit3DShowcase } from "@/components/internship/Orbit3DShowcase";
 import { Tilt3DCard } from "@/components/internship/Tilt3DCard";
+import { LiveProgrammeSection } from "@/components/internship/LiveProgrammeSection";
 import {
   InternshipFAQSection,
   JourneyAndFeeSection,
@@ -119,6 +120,9 @@ export default function InternshipPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Live Programmes, Cohorts & Tracks (Backend API) ── */}
+      <LiveProgrammeSection />
 
       {/* ── Interactive 6-Month Journey & Fee Split ── */}
       <JourneyAndFeeSection />

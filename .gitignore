@@ -24,6 +24,15 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+.env.*
+!.env*.example
+
+# test artifacts
+/test-results/
+/playwright-report/
+
+# local agent skills
+/.agents/
 
 # typescript
 *.tsbuildinfo

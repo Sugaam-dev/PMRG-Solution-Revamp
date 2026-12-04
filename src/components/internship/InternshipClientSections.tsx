@@ -17,10 +17,11 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Reveal } from "@/components/animations/Reveal";
 import { Tilt3DCard } from "@/components/internship/Tilt3DCard";
-import { useAuth } from "@/lib/auth-context";
 import {
   COMMON_FOUNDATION,
   DEFAULT_EVALUATIONS,
+  INTERNSHIP_FAQS,
+  TECHNICAL_TRACKS,
 } from "@/lib/internship-data";
 import { cn } from "@/lib/utils";
 
@@ -337,8 +338,7 @@ export function JourneyAndFeeSection() {
 }
 
 export function Tracks3DSection() {
-  const { adminConfig } = useAuth();
-  const tracks = adminConfig.tracks;
+  const tracks = TECHNICAL_TRACKS;
 
   return (
     <section id="tracks" className="section-navy py-16 sm:py-24 overflow-hidden">
@@ -404,7 +404,9 @@ export function Tracks3DSection() {
 }
 
 export function RubricAndFoundationSection() {
-  const { adminConfig } = useAuth();
+  const cutoffScore = 70;
+  const minAttendance = 85;
+  const rubricWeights = DEFAULT_EVALUATIONS;
 
   return (
     <section className="section-light-grey py-16 sm:py-24">
@@ -442,18 +444,18 @@ export function RubricAndFoundationSection() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="eyebrow-light">Month-3 Review Rubric</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 font-mono text-xs font-semibold text-emerald-700 shadow-sm">
-                  <Award className="h-3.5 w-3.5" /> PPO Cutoff: {adminConfig.cutoffScore}/100 + {adminConfig.minAttendance}% Att.
+                  <Award className="h-3.5 w-3.5" /> PPO Cutoff: {cutoffScore}/100 + {minAttendance}% Att.
                 </span>
               </div>
               <h3 className="mt-3 text-2xl font-bold text-fg-dark">
                 Transparent 100-Point Scorecard
               </h3>
               <p className="mt-1.5 text-sm text-fg-dark-muted">
-                Track your live score across all {adminConfig.rubricWeights.length} weighted pillars inside your Intern Portal.
+                Track your live score across all {rubricWeights.length} weighted pillars inside your Intern Portal.
               </p>
 
               <div className="mt-6 space-y-4">
-                {adminConfig.rubricWeights.map((cat) => {
+                {rubricWeights.map((cat) => {
                   const desc =
                     DEFAULT_EVALUATIONS.find((d) => d.id === cat.id)?.description ||
                     "Evaluated during Month-3 review.";
@@ -486,8 +488,8 @@ export function RubricAndFoundationSection() {
 }
 
 export function InternshipFAQSection() {
-  const { adminConfig } = useAuth();
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const faqs = INTERNSHIP_FAQS;
 
   return (
     <section className="section-light py-16 sm:py-24">
@@ -500,7 +502,7 @@ export function InternshipFAQSection() {
         </div>
 
         <div className="mt-10 space-y-3">
-          {adminConfig.faqs.map((faq, idx) => {
+          {faqs.map((faq, idx) => {
             const isOpen = openIdx === idx;
             return (
               <div

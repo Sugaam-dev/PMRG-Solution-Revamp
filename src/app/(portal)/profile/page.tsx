@@ -1,337 +1,427 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, FileText, Lock, Save, ShieldCheck, Upload } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
-import { TECHNICAL_TRACKS } from "@/lib/internship-data";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileText,
+  Loader2,
+  Save,
+  ShieldAlert,
+  Upload,
+} from "lucide-react";
+import { apiFetch, ApiError, uploadRawFile } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 
-type SectionKey = "identity" | "portfolio" | "payout";
+type StoredFileMeta = {
+  file_id?: string;
+  id?: string;
+  original_filename: string;
+  size_bytes: number;
+  upload_status: string;
+  scan_status: string;
+  scan_detail?: string | null;
+};
+
+type ProfileResponse = {
+  id: string;
+  intern_code: string;
+  date_of_birth: string;
+  college: string;
+  degree: string;
+  graduation_year: number;
+  city: string;
+  github_url?: string | null;
+  linkedin_url?: string | null;
+  resume_file_id?: string | null;
+};
+
+type RegistrationResponse = {
+  documents?: Array<{
+    id: string;
+    original_filename: string;
+    size_bytes: number;
+    upload_status: string;
+    scan_status: string;
+    scan_detail?: string | null;
+  }>;
+};
+
+function scanStatusBadge(scanStatus: string, uploadStatus: string) {
+  if (uploadStatus !== "uploaded") {
+    return { label: `Upload: ${uploadStatus}`, cls: "border-amber-400/40 bg-amber-500/15 text-amber-200" };
+  }
+  switch (scanStatus) {
+    case "clean":
+      return { label: "Scan: Clean", cls: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" };
+    case "infected":
+      return { label: "Quarantined (Infected)", cls: "border-rose-500/40 bg-rose-500/15 text-rose-200" };
+    case "scan_failed":
+      return { label: "Scan Failed (Blocked)", cls: "border-rose-500/40 bg-rose-500/15 text-rose-200" };
+    default:
+      return { label: `Scan: ${scanStatus}`, cls: "border-amber-400/40 bg-amber-500/15 text-amber-200" };
+  }
+}
 
 export default function ProfilePage() {
-  const { user, updateProfile } = useAuth();
-  const [savedSection, setSavedSection] = useState<SectionKey | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [internCode, setInternCode] = useState("");
 
-  // Section 1: Identity & College
-  const [fullName, setFullName] = useState(user?.fullName || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [college, setCollege] = useState(user?.college || "");
-  const [degree, setDegree] = useState(user?.degree || "");
-  const [graduationYear, setGraduationYear] = useState(user?.graduationYear || "2027");
-  const [city, setCity] = useState(user?.city || "");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [college, setCollege] = useState("");
+  const [degree, setDegree] = useState("");
+  const [graduationYear, setGraduationYear] = useState("2026");
+  const [city, setCity] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [linkedinUrl, setLinkedinUrl] = useState("");
+  const [resumeFileId, setResumeFileId] = useState<string | null>(null);
+  const [resumeMeta, setResumeMeta] = useState<StoredFileMeta | null>(null);
 
-  // Section 2: Portfolio & Resume
-  const [githubUrl, setGithubUrl] = useState(user?.githubUrl || "");
-  const [linkedinUrl, setLinkedinUrl] = useState(user?.linkedinUrl || "");
-  const [resumeName, setResumeName] = useState(user?.resumeName || "");
-  const [resumeDataUrl, setResumeDataUrl] = useState<string | undefined>(user?.resumeDataUrl);
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [profRes, regRes] = await Promise.allSettled([
+        apiFetch<ProfileResponse>("/student/profile"),
+        apiFetch<RegistrationResponse>("/student/registration"),
+      ]);
+      if (profRes.status === "fulfilled") {
+        const p = profRes.value;
+        setInternCode(p.intern_code || "");
+        setDateOfBirth(p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : "");
+        setCollege(p.college || "");
+        setDegree(p.degree || "");
+        setGraduationYear(p.graduation_year ? String(p.graduation_year) : "2026");
+        setCity(p.city || "");
+        setGithubUrl(p.github_url || "");
+        setLinkedinUrl(p.linkedin_url || "");
+        setResumeFileId(p.resume_file_id || null);
 
-  // Section 3: Stipend Payout
-  const [upiOrBank, setUpiOrBank] = useState(user?.upiOrBank || "");
-  const [bankIfsc, setBankIfsc] = useState(user?.bankIfsc || "");
+        if (p.resume_file_id) {
+          try {
+            const meta = await apiFetch<StoredFileMeta>(`/files/${p.resume_file_id}/metadata`);
+            setResumeMeta(meta);
+          } catch {
+            if (regRes.status === "fulfilled") {
+              const doc = (regRes.value.documents || []).find((d) => d.id === p.resume_file_id);
+              if (doc) setResumeMeta(doc);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to load profile.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  if (!user) return null;
-  const trackLabels = (user.tracks || [])
-    .map((id) => TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle)
-    .filter(Boolean)
-    .join(", ");
-  const isOnboarded = (user.onboardingStage || "onboarded") === "onboarded";
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
 
-  if (!isOnboarded) {
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    setError("");
+    setSuccess("");
+
+    const gradYr = Number(graduationYear);
+    if (!dateOfBirth || !college.trim() || !degree.trim() || !city.trim() || !Number.isFinite(gradYr)) {
+      setError("Date of birth, college, degree, graduation year, and city are required.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await apiFetch<ProfileResponse>("/student/profile", {
+        method: "PUT",
+        body: {
+          date_of_birth: dateOfBirth,
+          college: college.trim(),
+          degree: degree.trim(),
+          graduation_year: gradYr,
+          city: city.trim(),
+          github_url: githubUrl.trim(),
+          linkedin_url: linkedinUrl.trim(),
+          ...(resumeFileId ? { resume_file_id: resumeFileId } : {}),
+        },
+      });
+      setInternCode(saved.intern_code || internCode);
+      setSuccess("Candidate profile saved to backend.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleResumeUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || uploading) return;
+    setError("");
+    setSuccess("");
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Resume exceeds maximum size of 5 MB.");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const init = await apiFetch<{ file_id: string; signed_upload_url: string }>("/files/upload-init", {
+        method: "POST",
+        body: {
+          purpose: "resume",
+          filename: file.name,
+          mime_type: file.type || "application/pdf",
+          size_bytes: file.size,
+        },
+      });
+      await uploadRawFile(init.signed_upload_url, file);
+      const completed = await apiFetch<StoredFileMeta>(`/files/${init.file_id}/complete`, {
+        method: "POST",
+        body: {},
+      });
+      const meta = await apiFetch<StoredFileMeta>(`/files/${init.file_id}/metadata`);
+      setResumeFileId(init.file_id);
+      setResumeMeta({ ...completed, ...meta });
+
+      if (meta.scan_status === "clean") {
+        setSuccess("Resume uploaded and scanned clean. Save your profile to attach it.");
+      } else if (meta.scan_status === "infected") {
+        setError("Resume was quarantined by malware scanner and cannot be used for submission.");
+      } else {
+        setSuccess(`Resume uploaded (scan status: ${meta.scan_status}).`);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Resume upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDownloadResume() {
+    if (!resumeFileId) return;
+    setError("");
+    try {
+      const res = await apiFetch<{ download_url: string }>(`/files/${resumeFileId}/download-url`);
+      window.open(res.download_url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to download resume.");
+    }
+  }
+
+  if (loading) {
     return (
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-8 text-center">
-        <Lock className="mx-auto h-9 w-9 text-brand-cyan" />
-        <h1 className="mt-3 text-xl font-bold text-white">Profile Unlocks After Onboarding</h1>
-        <p className="mx-auto mt-1.5 max-w-md text-sm text-fg-muted">
-          Once you complete Installment 1 and PMRG assigns your{" "}
-          <strong className="text-white">@pmrgsolution.com</strong> email, your full editable profile will unlock here.
-        </p>
-        <div className="mt-5">
-          <Button href="/dashboard" size="md">
-            Back to Dashboard
-          </Button>
-        </div>
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-[#0A132A] p-8 text-sm text-fg-muted">
+        <Loader2 className="h-5 w-5 animate-spin text-brand-cyan" />
+        Loading your candidate profile...
       </div>
     );
   }
 
-  function markSaved(section: SectionKey) {
-    setSavedSection(section);
-    setTimeout(() => {
-      setSavedSection((curr) => (curr === section ? null : curr));
-    }, 2500);
-  }
-
-  function handleSaveIdentity(e: React.FormEvent) {
-    e.preventDefault();
-    updateProfile({ fullName, phone, college, degree, graduationYear, city });
-    markSaved("identity");
-  }
-
-  function handleSavePortfolio(e: React.FormEvent) {
-    e.preventDefault();
-    updateProfile({ githubUrl, linkedinUrl, resumeName, resumeDataUrl });
-    markSaved("portfolio");
-  }
-
-  function handleSavePayout(e: React.FormEvent) {
-    e.preventDefault();
-    updateProfile({ upiOrBank, bankIfsc });
-    markSaved("payout");
-  }
-
-  function handleResumeFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) {
-      setResumeName(file.name);
-      if (file.size <= 2 * 1024 * 1024) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") setResumeDataUrl(reader.result);
-        };
-        reader.readAsDataURL(file);
-      } else {
-        setResumeDataUrl(undefined);
-      }
-    }
-  }
+  const badge = resumeMeta ? scanStatusBadge(resumeMeta.scan_status, resumeMeta.upload_status) : null;
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
-        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
-          Intern Profile
-        </span>
-        <h1 className="mt-1 text-2xl font-bold text-white">Personal &amp; Academic Details</h1>
-        <p className="mt-1 text-xs text-fg-muted">
-          Intern ID: <strong className="font-mono text-white">{user.internId}</strong> · Tracks:{" "}
-          <strong className="text-brand-cyan">{trackLabels || "General"}</strong>
-        </p>
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-[#0A132A] p-6 sm:flex-row sm:items-center">
+        <div>
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
+            Candidate Profile &amp; Resume
+          </span>
+          <h1 className="mt-1 text-2xl font-bold text-white">Complete Your Profile</h1>
+          <p className="mt-1 text-xs text-fg-muted">
+            Profile completion and a scanned-clean resume are required before submitting an internship application.
+          </p>
+        </div>
+        {internCode && (
+          <div className="rounded-xl border border-brand-cyan/30 bg-brand/15 px-4 py-2 font-mono text-xs font-bold text-brand-cyan">
+            {internCode}
+          </div>
+        )}
       </div>
 
-      {/* Section 1: Identity & College */}
-      <form
-        onSubmit={handleSaveIdentity}
-        className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5"
-      >
-        <div className="flex flex-col justify-between gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <span>{error}</span>
+        </div>
+      )}
+      {success && (
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {/* Resume Upload Card */}
+      <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-base font-bold text-white">Identity &amp; College (All Colleges)</h2>
-            <p className="text-xs text-fg-muted">Your verified contact and academic enrollment info.</p>
+            <h2 className="text-base font-bold text-white">Private Resume Document</h2>
+            <p className="mt-1 text-xs text-fg-muted">
+              Accepted formats: PDF, DOC, DOCX, PNG, JPG (max 5 MB). Files are scanned before download or submission.
+            </p>
           </div>
-          <Button type="submit" size="sm" className="w-full sm:w-auto">
-            {savedSection === "identity" ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            {savedSection === "identity" ? "Saved!" : "Save Identity"}
-          </Button>
+          {badge && (
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold ${badge.cls}`}>
+              {resumeMeta?.scan_status === "infected" && <ShieldAlert className="h-3.5 w-3.5" />}
+              {badge.label}
+            </span>
+          )}
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-brand-cyan/40 bg-brand/20 px-4 py-2.5 text-xs font-semibold text-white hover:bg-brand/30">
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            {uploading ? "Uploading & Scanning..." : "Upload Resume"}
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+              onChange={handleResumeUpload}
+              disabled={uploading}
+              className="sr-only"
+            />
+          </label>
+
+          {resumeMeta && (
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs text-fg-muted">
+              <FileText className="h-4 w-4 text-brand-cyan" />
+              <span className="text-white">{resumeMeta.original_filename}</span>
+              <span>({Math.max(1, Math.round(resumeMeta.size_bytes / 1024))} KB)</span>
+            </div>
+          )}
+
+          {resumeFileId && resumeMeta?.upload_status === "uploaded" && resumeMeta?.scan_status === "clean" && (
+            <button
+              type="button"
+              onClick={handleDownloadResume}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-brand-cyan hover:bg-white/[0.08]"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Clean Resume
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Profile Form */}
+      <form onSubmit={handleSaveProfile} className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">Full Name</label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">
-              Personal Email (Registration &amp; Receipts)
+            <label htmlFor="prof-dob" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              Date of Birth (18+ required)
             </label>
             <input
-              type="email"
-              disabled
-              value={user.email}
-              className="w-full rounded-xl border border-white/10 bg-white/[0.02] px-4 py-2.5 text-sm text-fg-subtle cursor-not-allowed"
+              id="prof-dob"
+              type="date"
+              required
+              value={dateOfBirth}
+              onChange={(e) => setDateOfBirth(e.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
+
           <div>
-            <label className="block text-xs font-semibold text-emerald-300 mb-1">
-              PMRG Company Email (Portal Login)
+            <label htmlFor="prof-city" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              City
             </label>
             <input
-              type="email"
-              disabled
-              value={user.companyEmail || "Pending provisioning"}
-              className="w-full rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] px-4 py-2.5 font-mono text-xs text-emerald-200 cursor-not-allowed"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">Phone Number</label>
-            <input
+              id="prof-city"
               type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">City / State</label>
-            <input
-              type="text"
+              required
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              placeholder="Bengaluru"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-fg-muted mb-1">
+
+          <div>
+            <label htmlFor="prof-college" className="mb-1.5 block text-xs font-semibold text-fg-muted">
               College / University
             </label>
             <input
+              id="prof-college"
               type="text"
+              required
               value={college}
               onChange={(e) => setCollege(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              placeholder="National Institute of Technology"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
+
           <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">Degree &amp; Branch</label>
+            <label htmlFor="prof-degree" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              Degree / Branch
+            </label>
             <input
+              id="prof-degree"
               type="text"
+              required
               value={degree}
               onChange={(e) => setDegree(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              placeholder="B.Tech Computer Science"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
+
           <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">Graduation Year</label>
+            <label htmlFor="prof-grad-year" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              Graduation Year
+            </label>
             <input
-              type="text"
+              id="prof-grad-year"
+              type="number"
+              min={2000}
+              max={2100}
+              required
               value={graduationYear}
               onChange={(e) => setGraduationYear(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
-        </div>
-      </form>
 
-      {/* Section 2: Portfolio & Resume */}
-      <form
-        onSubmit={handleSavePortfolio}
-        className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5"
-      >
-        <div className="flex flex-col justify-between gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-base font-bold text-white">Portfolio &amp; Resume</h2>
-            <p className="text-xs text-fg-muted">Links &amp; CV used for mentor reviews and PPO shortlisting.</p>
-          </div>
-          <Button type="submit" size="sm" className="w-full sm:w-auto">
-            {savedSection === "portfolio" ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            {savedSection === "portfolio" ? "Saved!" : "Save Portfolio"}
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">GitHub URL</label>
+            <label htmlFor="prof-github" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              GitHub URL (optional)
+            </label>
             <input
+              id="prof-github"
               type="url"
               value={githubUrl}
               onChange={(e) => setGithubUrl(e.target.value)}
               placeholder="https://github.com/username"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-fg-subtle focus:border-brand-cyan focus:outline-none"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">LinkedIn URL</label>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="prof-linkedin" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              LinkedIn URL (optional)
+            </label>
             <input
+              id="prof-linkedin"
               type="url"
               value={linkedinUrl}
               onChange={(e) => setLinkedinUrl(e.target.value)}
               placeholder="https://linkedin.com/in/username"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-fg-subtle focus:border-brand-cyan focus:outline-none"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-fg-muted mb-1.5">
-              Resume / CV (PDF or DOCX)
-            </label>
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-brand-cyan/45 bg-brand/10 px-4 py-3 transition-colors hover:border-brand-cyan hover:bg-brand/15">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/25 text-brand-cyan">
-                  {resumeName ? <FileText className="h-4 w-4" /> : <Upload className="h-4 w-4" />}
-                </div>
-                <p className="truncate text-sm font-semibold text-white">
-                  {resumeName || "Click to upload updated resume"}
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white">
-                {resumeName ? "Replace" : "Browse"}
-              </span>
-              <input
-                type="file"
-                accept=".pdf,.doc,.docx"
-                onChange={handleResumeFile}
-                className="sr-only"
-              />
-            </label>
-          </div>
         </div>
-      </form>
 
-      {/* Section 3: Stipend Payout Details */}
-      <form
-        onSubmit={handleSavePayout}
-        className="rounded-2xl border border-emerald-400/25 bg-[#0A132A] p-6 space-y-5"
-      >
-        <div className="flex flex-col justify-between gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-400" />
-            <div>
-              <h2 className="text-base font-bold text-white">
-                Stipend Payout Details (Months 4–6 PPO Pathway)
-              </h2>
-              <p className="text-xs text-fg-muted">
-                Used for your ₹12,000/month stipend once shortlisted after Month-3 evaluation.
-              </p>
-            </div>
-          </div>
-          <Button type="submit" size="sm" className="w-full sm:w-auto">
-            {savedSection === "payout" ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            {savedSection === "payout" ? "Saved!" : "Save Payout Details"}
+        <div className="flex justify-end border-t border-white/10 pt-4">
+          <Button type="submit" size="md" disabled={saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? "Saving..." : "Save Profile"}
           </Button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">
-              UPI ID or Bank Account Number
-            </label>
-            <input
-              type="text"
-              value={upiOrBank}
-              onChange={(e) => setUpiOrBank(e.target.value)}
-              placeholder="name@okaxis or Account Number"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-fg-subtle focus:border-brand-cyan focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-fg-muted mb-1">
-              Bank IFSC Code (Optional if UPI)
-            </label>
-            <input
-              type="text"
-              value={bankIfsc}
-              onChange={(e) => setBankIfsc(e.target.value)}
-              placeholder="e.g., HDFC0001245"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-sm text-white placeholder:text-fg-subtle focus:border-brand-cyan focus:outline-none"
-            />
-          </div>
         </div>
       </form>
     </div>
