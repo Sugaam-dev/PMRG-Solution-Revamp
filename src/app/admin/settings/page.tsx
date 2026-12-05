@@ -68,13 +68,15 @@ export default function AdminSettingsPage() {
   const [newCohStipend, setNewCohStipend] = useState("12000");
   const [newCohCtc, setNewCohCtc] = useState("₹3–4 LPA");
 
-  // Edit cohort inline
+  // Edit batch inline
   const [editingCohortId, setEditingCohortId] = useState<string | null>(null);
+  const [editCohName, setEditCohName] = useState("");
   const [editCohSeats, setEditCohSeats] = useState("");
   const [editCohMonths, setEditCohMonths] = useState("");
   const [editCohFee, setEditCohFee] = useState("");
   const [editCohStipend, setEditCohStipend] = useState("");
   const [editCohCtc, setEditCohCtc] = useState("");
+  const [editCohResHours, setEditCohResHours] = useState("");
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -89,7 +91,20 @@ export default function AdminSettingsPage() {
       if (programmes[0]?.id) {
         setNewCohProgId((prev) => prev || programmes[0].id);
       }
-      setCohorts(cRes.cohorts ?? []);
+      const loadedCohorts = cRes.cohorts ?? [];
+      setCohorts(loadedCohorts);
+      if (loadedCohorts[0]) {
+        const prev = loadedCohorts[0];
+        const nextNum = loadedCohorts.length + 1;
+        const yr = new Date().getFullYear();
+        setNewCohCode((cur) => cur || `batch-${yr}-0${nextNum}`);
+        setNewCohName((cur) => cur || `Batch ${yr} - Intake ${nextNum}`);
+        setNewCohSeats(String(prev.max_seats || 60));
+        setNewCohMonths(String(prev.duration_months || 6));
+        setNewCohMonthlyFee(String(Math.round((prev.monthly_fee_paise ?? 400000) / 100)));
+        setNewCohStipend(String(Math.round((prev.ppo_stipend_paise ?? 1200000) / 100)));
+        setNewCohCtc(prev.indicative_ctc_label || "₹3–4 LPA");
+      }
       const trackResults = await Promise.allSettled(programmes.map((programme) =>
         apiFetch<{ tracks: TrackDTO[] }>(`/admin/tracks?programme_id=${programme.id}`),
       ));
@@ -118,7 +133,7 @@ export default function AdminSettingsPage() {
         <Lock className="mx-auto h-9 w-9 text-rose-400" />
         <h1 className="mt-3 text-xl font-bold text-white">Admin Role Required</h1>
         <p className="mt-1.5 text-sm text-fg-muted">
-          Programme, cohort, and track configuration is restricted to <code className="text-white">admin</code> users. HR users cannot modify programme configuration.
+          Programme, batch, and track configuration is restricted to <code className="text-white">admin</code> users. HR users cannot modify programme configuration.
         </p>
       </div>
     );
@@ -207,10 +222,10 @@ export default function AdminSettingsPage() {
           status: !coh.registration_open ? "open" : "closed",
         },
       });
-      setSuccess(`Updated cohort ${coh.name} registration_open=${!coh.registration_open}.`);
+      setSuccess(`Updated batch ${coh.name} registration_open=${!coh.registration_open}.`);
       await loadConfig();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update cohort.");
+      setError(err instanceof ApiError ? err.message : "Failed to update batch.");
     } finally {
       setBusy(false);
     }
@@ -236,7 +251,7 @@ export default function AdminSettingsPage() {
       setSuccess(`Updated interview/reservation config for ${coh.name}. Existing slots and reservations are preserved.`);
       await loadConfig();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update cohort config.");
+      setError(err instanceof ApiError ? err.message : "Failed to update batch config.");
     } finally {
       setBusy(false);
     }
@@ -266,10 +281,10 @@ export default function AdminSettingsPage() {
       });
       setNewCohCode("");
       setNewCohName("");
-      setSuccess("Cohort created.");
+      setSuccess("Batch created.");
       await loadConfig();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create cohort.");
+      setError(err instanceof ApiError ? err.message : "Failed to create batch.");
     } finally {
       setBusy(false);
     }
@@ -284,6 +299,10 @@ export default function AdminSettingsPage() {
       await apiFetch(`/admin/cohorts/${coh.id}`, {
         method: "PATCH",
         body: {
+          ...(editCohName.trim().length >= 2 ? { name: editCohName.trim() } : {}),
+          ...(editCohResHours.trim() && Number(editCohResHours) > 0
+            ? { reservation_duration_hours: Number(editCohResHours) }
+            : {}),
           max_seats: Number(editCohSeats) || coh.max_seats,
           duration_months: Number(editCohMonths) || coh.duration_months || 6,
           monthly_fee_paise: Math.round((Number(editCohFee) || 0) * 100),
@@ -295,7 +314,7 @@ export default function AdminSettingsPage() {
       setSuccess(`Updated details for ${coh.name}.`);
       await loadConfig();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update cohort details.");
+      setError(err instanceof ApiError ? err.message : "Failed to update batch details.");
     } finally {
       setBusy(false);
     }
@@ -351,9 +370,9 @@ export default function AdminSettingsPage() {
         <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
           Admin Only · Programme Configuration
         </span>
-        <h1 className="mt-1 text-2xl font-bold text-white">Programmes, Cohorts &amp; Tracks</h1>
+        <h1 className="mt-1 text-2xl font-bold text-white">Programmes, Batches &amp; Tracks</h1>
         <p className="mt-1 text-xs text-fg-muted">
-          Configure admission fees per programme and payment window duration per cohort.
+          Configure admission fees per programme and payment window duration per batch.
         </p>
       </div>
 
@@ -458,9 +477,9 @@ export default function AdminSettingsPage() {
         </form>
       </div>
 
-      {/* Cohorts */}
+      {/* Batches */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
-        <h2 className="text-lg font-bold text-white">Cohorts ({cohorts.length})</h2>
+        <h2 className="text-lg font-bold text-white">Batches ({cohorts.length})</h2>
         <div className="space-y-3">
           {cohorts.map((c) => {
             const resHours =
@@ -500,13 +519,15 @@ export default function AdminSettingsPage() {
                       disabled={busy}
                       onClick={() => {
                         setEditingCohortId(isEditing ? null : c.id);
+                        setEditCohName(c.name);
                         setEditCohSeats(String(c.max_seats));
                         setEditCohMonths(String(c.duration_months ?? 6));
                         setEditCohFee(String(Math.round((c.monthly_fee_paise ?? 0) / 100)));
                         setEditCohStipend(String(Math.round((c.ppo_stipend_paise ?? 0) / 100)));
                         setEditCohCtc(c.indicative_ctc_label ?? "");
+                        setEditCohResHours(resHours ? String(resHours) : "24");
                       }}
-                      className="rounded-lg border border-white/15 px-2.5 py-1 font-mono text-fg-muted hover:text-white"
+                      className="rounded-lg border border-brand-cyan/40 bg-brand/20 px-2.5 py-1 font-mono text-brand-cyan hover:bg-brand/30"
                     >
                       {isEditing ? "Cancel" : "Edit Details"}
                     </button>
@@ -518,15 +539,40 @@ export default function AdminSettingsPage() {
                 </div>
 
                 {isEditing && (
-                  <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 sm:grid-cols-6">
-                    <input type="number" min={1} value={editCohSeats} onChange={(e) => setEditCohSeats(e.target.value)} placeholder="Max seats" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
-                    <input type="number" min={1} max={24} value={editCohMonths} onChange={(e) => setEditCohMonths(e.target.value)} placeholder="Months" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
-                    <input type="number" min={0} value={editCohFee} onChange={(e) => setEditCohFee(e.target.value)} placeholder="Fee ₹/mo" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
-                    <input type="number" min={0} value={editCohStipend} onChange={(e) => setEditCohStipend(e.target.value)} placeholder="Stipend ₹/mo" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
-                    <input type="text" value={editCohCtc} onChange={(e) => setEditCohCtc(e.target.value)} placeholder="CTC label" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void handleSaveCohortDetails(c)}>
-                      <Save className="h-3.5 w-3.5" /> Save
-                    </Button>
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3 sm:grid-cols-4 items-end">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-fg-muted mb-1">Batch Name</label>
+                      <input type="text" value={editCohName} onChange={(e) => setEditCohName(e.target.value)} placeholder="Batch Name" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">Max Seats</label>
+                      <input type="number" min={1} value={editCohSeats} onChange={(e) => setEditCohSeats(e.target.value)} placeholder="Max seats" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">Duration (Months)</label>
+                      <input type="number" min={1} max={24} value={editCohMonths} onChange={(e) => setEditCohMonths(e.target.value)} placeholder="Months" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">Monthly Fee (₹/mo)</label>
+                      <input type="number" min={0} value={editCohFee} onChange={(e) => setEditCohFee(e.target.value)} placeholder="Fee ₹/mo" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">PPO Stipend (₹/mo)</label>
+                      <input type="number" min={0} value={editCohStipend} onChange={(e) => setEditCohStipend(e.target.value)} placeholder="Stipend ₹/mo" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">CTC Label</label>
+                      <input type="text" value={editCohCtc} onChange={(e) => setEditCohCtc(e.target.value)} placeholder="e.g. ₹3–4 LPA" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-fg-muted mb-1">Seat Hold (Hours)</label>
+                      <input type="number" min={1} value={editCohResHours} onChange={(e) => setEditCohResHours(e.target.value)} placeholder="24" className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    </div>
+                    <div className="col-span-2 sm:col-span-4 flex justify-end">
+                      <Button type="button" size="sm" disabled={busy} onClick={() => void handleSaveCohortDetails(c)}>
+                        <Save className="h-3.5 w-3.5" /> Save Batch
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -534,23 +580,50 @@ export default function AdminSettingsPage() {
           })}
         </div>
 
-        <form onSubmit={handleCreateCohort} className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-4">
-          <select value={newCohProgId} onChange={(e) => setNewCohProgId(e.target.value)} className="rounded-xl border border-white/15 bg-[#0F172A] px-3 py-2 text-xs text-white">
-            {programmes.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <input type="text" required placeholder="code (e.g. cohort-2026-02)" value={newCohCode} onChange={(e) => setNewCohCode(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-          <input type="text" required placeholder="Cohort Name" value={newCohName} onChange={(e) => setNewCohName(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white sm:col-span-2" />
-          <input type="number" min={1} placeholder="Max Seats" value={newCohSeats} onChange={(e) => setNewCohSeats(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-          <input type="number" min={1} max={24} placeholder="Months" value={newCohMonths} onChange={(e) => setNewCohMonths(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-          <input type="number" min={0} placeholder="Monthly Fee ₹" value={newCohMonthlyFee} onChange={(e) => setNewCohMonthlyFee(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-          <div className="flex gap-2">
-            <input type="number" min={0} placeholder="Stipend ₹" value={newCohStipend} onChange={(e) => setNewCohStipend(e.target.value)} className="w-28 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-            <input type="text" placeholder="CTC" value={newCohCtc} onChange={(e) => setNewCohCtc(e.target.value)} className="w-24 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
-            <Button type="submit" size="sm" disabled={busy}>
-              <Plus className="h-3.5 w-3.5" /> Add
-            </Button>
+        <form onSubmit={handleCreateCohort} className="space-y-3 border-t border-white/10 pt-4">
+          <p className="text-xs font-semibold text-white">Add New Batch (pre-filled from latest batch — review &amp; edit before saving)</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">Programme</label>
+              <select value={newCohProgId} onChange={(e) => setNewCohProgId(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#0F172A] px-3 py-2 text-xs text-white">
+                {programmes.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">Batch Code (slug)</label>
+              <input type="text" required placeholder="e.g. batch-2027-01" value={newCohCode} onChange={(e) => setNewCohCode(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] text-fg-muted mb-1">Batch Name</label>
+              <input type="text" required placeholder="e.g. Batch 2027 - Intake 1" value={newCohName} onChange={(e) => setNewCohName(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">Max Seats</label>
+              <input type="number" min={1} value={newCohSeats} onChange={(e) => setNewCohSeats(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">Duration (Months)</label>
+              <input type="number" min={1} max={24} value={newCohMonths} onChange={(e) => setNewCohMonths(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">Monthly Fee (₹/mo)</label>
+              <input type="number" min={0} value={newCohMonthlyFee} onChange={(e) => setNewCohMonthlyFee(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">PPO Stipend (₹/mo)</label>
+              <input type="number" min={0} value={newCohStipend} onChange={(e) => setNewCohStipend(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-[11px] text-fg-muted mb-1">CTC Label</label>
+              <input type="text" placeholder="e.g. ₹3–4 LPA" value={newCohCtc} onChange={(e) => setNewCohCtc(e.target.value)} className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            </div>
+            <div className="sm:col-span-3 flex justify-end">
+              <Button type="submit" size="sm" disabled={busy}>
+                <Plus className="h-3.5 w-3.5" /> Add Batch
+              </Button>
+            </div>
           </div>
         </form>
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -20,15 +21,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const { session, role, hydrated, isAdminOrHR, isAdmin, isAAL2, logout } = useAuth();
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (hydrated && !session) {
+      router.replace("/login");
+    }
+  }, [hydrated, session, router]);
+
+  if (!hydrated || !session) {
     return (
       <div className="section-dark min-h-[70vh] flex items-center justify-center">
-        <p className="font-mono text-sm text-fg-muted">Checking Admin Access...</p>
+        <p className="font-mono text-sm text-fg-muted">
+          {!hydrated ? "Checking Admin Access..." : "Redirecting to login..."}
+        </p>
       </div>
     );
   }
 
-  if (!session || !isAdminOrHR) {
+  if (!isAdminOrHR) {
     return (
       <div className="section-dark min-h-[75vh] flex items-center justify-center px-4 py-16">
         <div className="max-w-md w-full rounded-3xl border border-line-strong/30 bg-[#0A132A] p-8 text-center shadow-2xl">
@@ -88,11 +97,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   const navItems = [
-    { label: "Registrations", href: "/admin", icon: Users, visible: true },
-    { label: "Admission Payments", href: "/admin/payments", icon: CreditCard, visible: isAdmin },
-    { label: "Programme & Cohort Config", href: "/admin/settings", icon: Settings, visible: isAdmin },
+    { label: "Candidates & Reviews", href: "/admin", icon: Users, visible: true },
     { label: "Interview Slots", href: "/admin/slots", icon: CalendarClock, visible: true },
-    { label: "Interviewer Evaluations", href: "/interviewer", icon: ShieldCheck, visible: true },
+    { label: "Interview Evaluations", href: "/interviewer", icon: ShieldCheck, visible: true },
+    { label: "Payments & Invoices", href: "/admin/payments", icon: CreditCard, visible: isAdmin },
+    { label: "Programme & Settings", href: "/admin/settings", icon: Settings, visible: isAdmin },
   ].filter((item) => item.visible);
 
   return (

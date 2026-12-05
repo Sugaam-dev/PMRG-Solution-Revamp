@@ -26,7 +26,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             Back to Internship Overview
           </Link>
           <span className="hidden font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan sm:inline-block">
-            Open to All Colleges · 2026 Cohort
+            Open to All Colleges · Internship Admissions
           </span>
         </div>
 

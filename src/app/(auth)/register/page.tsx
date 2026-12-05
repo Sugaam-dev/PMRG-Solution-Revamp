@@ -112,7 +112,7 @@ function RegisterFormInner() {
             Create your internship account
           </h1>
           <p className="mt-1.5 text-sm text-fg-muted">
-            Register with your personal email to verify your identity, complete your profile, and submit your application. Registration consumes zero cohort seats and requires no payment.
+            Register with your personal email to verify your identity, complete your profile, and submit your application. Registration consumes zero batch seats and requires no payment.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClipboardCheck, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -13,15 +14,23 @@ export default function InterviewerLayout({ children }: { children: React.ReactN
     session?.roles?.some((r) => r === "mentor" || r === "hr" || r === "admin")
   );
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (hydrated && !session) {
+      router.replace("/login");
+    }
+  }, [hydrated, session, router]);
+
+  if (!hydrated || !session) {
     return (
       <div className="section-dark min-h-[70vh] flex items-center justify-center">
-        <p className="font-mono text-sm text-fg-muted">Checking Interviewer Access...</p>
+        <p className="font-mono text-sm text-fg-muted">
+          {!hydrated ? "Checking Interviewer Access..." : "Redirecting to login..."}
+        </p>
       </div>
     );
   }
 
-  if (!session || !isStaff) {
+  if (!isStaff) {
     return (
       <div className="section-dark min-h-[75vh] flex items-center justify-center px-4 py-16">
         <div className="max-w-md w-full rounded-3xl border border-line-strong/30 bg-[#0A132A] p-8 text-center shadow-2xl">

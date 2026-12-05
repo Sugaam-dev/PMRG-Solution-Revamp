@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiFetch, ApiError } from "@/lib/api-client";
+import { apiFetch, ApiError, refreshAccessToken } from "@/lib/api-client";
 
 export type AuthUser = {
   id: string;
@@ -66,6 +66,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshSession();
   }, [refreshSession]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleUnauthorized = () => {
+      setSession(null);
+      setHydrated(true);
+    };
+    window.addEventListener("pmrg:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("pmrg:unauthorized", handleUnauthorized);
+  }, []);
+
   const login = useCallback(
     async (email: string, password: string): Promise<AuthSessionState | null> => {
       await apiFetch("/auth/login", {
@@ -93,6 +103,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAdmin = roles.includes("admin");
   const isAdminOrHR = roles.includes("admin") || roles.includes("hr");
   const isAAL2 = session?.aal === "aal2";
+
+  // Keep the 15-minute access cookie renewed silently before it expires while a tab is open.
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") return;
+    const id = window.setInterval(() => {
+      void refreshAccessToken();
+    }, 12 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [isAuthenticated]);
 
   return (
     <AuthContext.Provider

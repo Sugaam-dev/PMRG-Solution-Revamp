@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, ExternalLink, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, ExternalLink, Loader2 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/Button";
 
 type StaffInterviewItem = {
@@ -26,8 +27,11 @@ type StaffInterviewItem = {
 };
 
 export default function InterviewerPage() {
+  const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [interviews, setInterviews] = useState<StaffInterviewItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -42,14 +46,15 @@ export default function InterviewerPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await apiFetch<{ interviews: StaffInterviewItem[] }>("/staff/interviews");
+      const res = await apiFetch<{ interviews: StaffInterviewItem[]; total: number }>(`/staff/interviews?page=${page}&page_size=20`);
       setInterviews(res.interviews || []);
+      setTotal(res.total ?? 0);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load assigned interviews.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void loadInterviews();
@@ -204,6 +209,11 @@ export default function InterviewerPage() {
                       <ClipboardCheck className="h-4 w-4" /> Record Evaluation
                     </Button>
                   )}
+                  {isAdmin && item.evaluation_id && !item.selection_decision && (
+                    <Button href="/admin" size="sm">
+                      Mark Selected / Not Selected &amp; Payment →
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -235,9 +245,9 @@ export default function InterviewerPage() {
                         onChange={(e) => setRecommendation(e.target.value as "recommend_select" | "recommend_reject" | "on_hold")}
                         className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-sm text-white focus:border-brand-cyan focus:outline-none"
                       >
-                        <option value="recommend_select">Recommend Select</option>
-                        <option value="on_hold">On Hold</option>
-                        <option value="recommend_reject">Recommend Reject</option>
+                        <option value="recommend_select">Recommend Selected</option>
+                        <option value="on_hold">On Hold — Review Further</option>
+                        <option value="recommend_reject">Recommend Not Selected</option>
                       </select>
                     </div>
                   </div>
@@ -272,6 +282,30 @@ export default function InterviewerPage() {
               )}
             </div>
           ))}
+          <div className="flex items-center justify-between rounded-2xl border border-line bg-[#0A132A] px-4 py-3 text-xs text-fg-muted">
+            <span>
+              Showing page <strong className="text-white">{page}</strong> of{" "}
+              <strong className="text-white">{Math.max(1, Math.ceil(total / 20))}</strong> ({total} total)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Prev
+              </button>
+              <button
+                type="button"
+                disabled={page >= Math.max(1, Math.ceil(total / 20)) || loading}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+              >
+                Next <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

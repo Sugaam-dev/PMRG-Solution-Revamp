@@ -18,6 +18,7 @@ import {
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/Button";
+import { AdminCandidateSlotControls } from "@/components/internship/AdminCandidateSlotControls";
 import { AdminPaymentPanel } from "@/components/internship/AdminPaymentPanel";
 
 type TrackItem = {
@@ -240,11 +241,16 @@ export default function AdminRegistrationsPage() {
   const [pendingDecision, setPendingDecision] = useState<"selected" | "rejected" | null>(null);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionMsg, setDecisionMsg] = useState("");
+  const [evalScore, setEvalScore] = useState("85");
+  const [evalRec, setEvalRec] = useState<"recommend_select" | "recommend_reject" | "on_hold">("recommend_select");
+  const [evalRemarks, setEvalRemarks] = useState("");
+  const [evalBusy, setEvalBusy] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [docActionMsg, setDocActionMsg] = useState("");
 
   const listAbortRef = useRef<AbortController | null>(null);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   const loadStats = useCallback(async () => {
     setStatsError("");
@@ -320,6 +326,11 @@ export default function AdminRegistrationsPage() {
     setInterviewDetail(null);
     setPendingDecision(null);
     setDecisionMsg("");
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 40);
+    }
     try {
       const endpoint = item.enrollment_id
         ? `/admin/students/${item.enrollment_id}`
@@ -375,7 +386,7 @@ export default function AdminRegistrationsPage() {
         </span>
         <h1 className="mt-1 text-2xl font-bold text-white">Candidate Registrations &amp; Applications</h1>
         <p className="mt-1 text-xs text-fg-muted">
-          Authoritative view of all registered candidates (including pre-application accounts) and submitted applications. Interview scheduling, selection, and payment workflows remain unavailable until Sprints A3–A4.
+          Click any candidate row to view their resume, confirm or change their interview slot, record selection, and activate payment.
         </p>
       </div>
 
@@ -404,7 +415,7 @@ export default function AdminRegistrationsPage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-[#0A132A]/70 px-4 py-3 text-xs">
               <span className="text-fg-muted">Clean Docs:</span>{" "}
               <strong className="text-emerald-300">{stats.summary.applications_with_clean_documents}</strong>
@@ -416,10 +427,6 @@ export default function AdminRegistrationsPage() {
             <div className="rounded-xl border border-white/10 bg-[#0A132A]/70 px-4 py-3 text-xs">
               <span className="text-fg-muted">Quarantined Docs:</span>{" "}
               <strong className="text-rose-300">{stats.summary.applications_with_quarantined_documents}</strong>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-[#0A132A]/70 px-4 py-3 text-xs">
-              <span className="text-fg-muted">Future Stages (A3/A4):</span>{" "}
-              <strong className="text-fg-subtle">Not Available</strong>
             </div>
           </div>
         </div>
@@ -461,7 +468,7 @@ export default function AdminRegistrationsPage() {
           </select>
 
           <select
-            aria-label="Filter by cohort"
+            aria-label="Filter by batch"
             value={cohort}
             onChange={(e) => {
               setCohort(e.target.value);
@@ -469,7 +476,7 @@ export default function AdminRegistrationsPage() {
             }}
             className="rounded-xl border border-white/15 bg-[#060D1E] px-3 py-2.5 text-xs text-white focus:border-brand-cyan focus:outline-none"
           >
-            <option value="">All Cohorts</option>
+            <option value="">All Batches</option>
             {(stats?.breakdowns.by_cohort || []).map((c) => (
               <option key={c.cohort_id} value={c.cohort_code}>
                 {c.cohort_name} ({c.unique_candidate_count})
@@ -580,7 +587,7 @@ export default function AdminRegistrationsPage() {
                 <thead className="border-b border-white/10 bg-white/[0.03] font-mono text-[10px] uppercase tracking-wider text-fg-subtle">
                   <tr>
                     <th className="px-4 py-3">Candidate</th>
-                    <th className="px-4 py-3">Programme / Cohort</th>
+                    <th className="px-4 py-3">Programme / Batch</th>
                     <th className="px-4 py-3">Tracks</th>
                     <th className="px-4 py-3">Application</th>
                     <th className="px-4 py-3">Document</th>
@@ -679,7 +686,10 @@ export default function AdminRegistrationsPage() {
 
       {/* Detail Panel */}
       {(detailLoading || detailError || detail) && (
-        <div className="rounded-2xl border border-brand-cyan/40 bg-[#0A132A] p-6 space-y-5">
+        <div
+          ref={detailPanelRef}
+          className="scroll-mt-24 rounded-2xl border border-brand-cyan/40 bg-[#0A132A] p-6 space-y-5"
+        >
           <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
             <div>
               <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-brand-cyan">
@@ -831,7 +841,7 @@ export default function AdminRegistrationsPage() {
                     <div className="flex items-center justify-between">
                       <p className="font-semibold text-white">Interview, Evaluation &amp; Final Selection</p>
                       <span className="font-mono text-[10px] text-brand-cyan">
-                        Cohort Seats: {interviewDetail.cohort.reserved_seats}/{interviewDetail.cohort.max_seats} reserved · {interviewDetail.cohort.confirmed_seats} confirmed
+                        Batch Seats: {interviewDetail.cohort.reserved_seats}/{interviewDetail.cohort.max_seats} reserved · {interviewDetail.cohort.confirmed_seats} confirmed
                       </span>
                     </div>
 
@@ -842,6 +852,153 @@ export default function AdminRegistrationsPage() {
                     ) : (
                       <p className="text-fg-subtle">No interview scheduled yet.</p>
                     )}
+
+                    <AdminCandidateSlotControls
+                      enrollmentId={interviewDetail.enrollment_id}
+                      cohortId={interviewDetail.cohort.id}
+                      activeBooking={interviewDetail.active_booking}
+                      onUpdated={async () => {
+                        const refreshed = await apiFetch<EnrollmentInterviewDetail>(
+                          `/admin/enrollments/${interviewDetail.enrollment_id}/interview`
+                        );
+                        setInterviewDetail(refreshed);
+                        await loadStudents();
+                      }}
+                    />
+
+                    {isAdmin && interviewDetail.active_booking?.status === "confirmed" && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/25 p-3">
+                        <span className="text-fg-muted">
+                          Finished taking this interview? Mark completed to unlock evaluation &amp; Selected / Not Selected decision.
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={evalBusy}
+                          onClick={async () => {
+                            if (!interviewDetail.active_booking) return;
+                            setEvalBusy(true);
+                            setDecisionMsg("");
+                            try {
+                              await apiFetch(`/staff/interviews/${interviewDetail.active_booking.id}/complete`, {
+                                method: "POST",
+                                body: {},
+                              });
+                              const refreshed = await apiFetch<EnrollmentInterviewDetail>(
+                                `/admin/enrollments/${interviewDetail.enrollment_id}/interview`
+                              );
+                              setInterviewDetail(refreshed);
+                              setDecisionMsg("Interview marked completed. Now save the evaluation below.");
+                              await loadStats();
+                              await loadStudents();
+                            } catch (err) {
+                              setDecisionMsg(err instanceof ApiError ? err.message : "Unable to mark interview completed.");
+                            } finally {
+                              setEvalBusy(false);
+                            }
+                          }}
+                        >
+                          {evalBusy ? "Updating..." : "Mark Interview Completed"}
+                        </Button>
+                      </div>
+                    )}
+
+                    {isAdmin &&
+                      interviewDetail.active_booking?.status === "completed" &&
+                      !interviewDetail.evaluation && (
+                        <form
+                          className="rounded-lg border border-amber-400/30 bg-amber-500/5 p-3 space-y-2.5"
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (!interviewDetail.active_booking || evalBusy) return;
+                            const num = Number(evalScore);
+                            if (!Number.isInteger(num) || num < 0 || num > 100) {
+                              setDecisionMsg("Score must be an integer between 0 and 100.");
+                              return;
+                            }
+                            if (!evalRemarks.trim()) {
+                              setDecisionMsg("Evaluation remarks are required.");
+                              return;
+                            }
+                            setEvalBusy(true);
+                            setDecisionMsg("");
+                            try {
+                              await apiFetch(`/staff/interviews/${interviewDetail.active_booking.id}/evaluation`, {
+                                method: "POST",
+                                body: {
+                                  score: num,
+                                  recommendation: evalRec,
+                                  remarks: evalRemarks.trim(),
+                                },
+                              });
+                              const refreshed = await apiFetch<EnrollmentInterviewDetail>(
+                                `/admin/enrollments/${interviewDetail.enrollment_id}/interview`
+                              );
+                              setInterviewDetail(refreshed);
+                              setEvalRemarks("");
+                              setDecisionMsg("Evaluation saved. You can now Select or Mark Not Selected below.");
+                              await loadStats();
+                              await loadStudents();
+                            } catch (err) {
+                              setDecisionMsg(err instanceof ApiError ? err.message : "Unable to submit evaluation.");
+                            } finally {
+                              setEvalBusy(false);
+                            }
+                          }}
+                        >
+                          <p className="font-semibold text-white">Record Interview Evaluation</p>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div>
+                              <label htmlFor="adm-eval-score" className="block text-[11px] text-fg-muted mb-1">
+                                Score (0–100)
+                              </label>
+                              <input
+                                id="adm-eval-score"
+                                type="number"
+                                min={0}
+                                max={100}
+                                required
+                                value={evalScore}
+                                onChange={(e) => setEvalScore(e.target.value)}
+                                className="w-full rounded-lg border border-white/15 bg-[#060C1D] px-2.5 py-1.5 text-xs text-white"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="adm-eval-rec" className="block text-[11px] text-fg-muted mb-1">
+                                Outcome Recommendation
+                              </label>
+                              <select
+                                id="adm-eval-rec"
+                                value={evalRec}
+                                onChange={(e) => setEvalRec(e.target.value as "recommend_select" | "recommend_reject" | "on_hold")}
+                                className="w-full rounded-lg border border-white/15 bg-[#060C1D] px-2.5 py-1.5 text-xs text-white"
+                              >
+                                <option value="recommend_select">Recommend Selected</option>
+                                <option value="on_hold">On Hold</option>
+                                <option value="recommend_reject">Recommend Not Selected</option>
+                              </select>
+                            </div>
+                          </div>
+                          <div>
+                            <label htmlFor="adm-eval-rem" className="block text-[11px] text-fg-muted mb-1">
+                              Evaluation Remarks
+                            </label>
+                            <textarea
+                              id="adm-eval-rem"
+                              rows={2}
+                              required
+                              maxLength={2000}
+                              value={evalRemarks}
+                              onChange={(e) => setEvalRemarks(e.target.value)}
+                              placeholder="Technical evaluation, strengths, notes..."
+                              className="w-full rounded-lg border border-white/15 bg-[#060C1D] px-2.5 py-1.5 text-xs text-white"
+                            />
+                          </div>
+                          <Button type="submit" size="sm" disabled={evalBusy}>
+                            {evalBusy ? "Saving..." : "Save Evaluation & Unlock Selection"}
+                          </Button>
+                        </form>
+                      )}
 
                     {interviewDetail.evaluation && (
                       <div className="rounded-lg border border-white/10 bg-black/25 p-3 space-y-1">
@@ -855,7 +1012,7 @@ export default function AdminRegistrationsPage() {
                     )}
 
                     {interviewDetail.selection_decision ? (
-                      <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-1">
+                      <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-2">
                         <p className="font-semibold text-emerald-200">
                           Final Decision: {interviewDetail.selection_decision.decision.toUpperCase()}
                         </p>
@@ -863,6 +1020,16 @@ export default function AdminRegistrationsPage() {
                           <p className="text-emerald-300">
                             Seat reservation: {interviewDetail.seat_reservation.status}
                           </p>
+                        )}
+                        {isAdmin && interviewDetail.selection_decision.decision === "selected" && (
+                          <div className="pt-1">
+                            <Button
+                              href={`/admin/payments?enrollment=${interviewDetail.enrollment_id}`}
+                              size="sm"
+                            >
+                              Activate / Manage Payment →
+                            </Button>
+                          </div>
                         )}
                       </div>
                     ) : (
@@ -893,7 +1060,7 @@ export default function AdminRegistrationsPage() {
                             <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 space-y-2">
                               <p className="text-amber-200 font-medium">
                                 Confirm final decision: <strong>{pendingDecision.toUpperCase()}</strong>
-                                {pendingDecision === "selected" ? " (Reserves one cohort seat.)" : " (No seat will be reserved.)"}
+                                {pendingDecision === "selected" ? " (Reserves one batch seat.)" : " (No seat will be reserved.)"}
                               </p>
                               <div className="flex gap-2">
                                 <Button

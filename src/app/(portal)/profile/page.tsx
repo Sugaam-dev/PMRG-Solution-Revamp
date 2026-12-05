@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Download,
   FileText,
@@ -75,6 +77,7 @@ function scanStatusBadge(scanStatus: string, uploadStatus: string) {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -90,7 +93,7 @@ export default function ProfilePage() {
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [college, setCollege] = useState("");
   const [degree, setDegree] = useState("");
-  const [graduationYear, setGraduationYear] = useState("2026");
+  const [graduationYear, setGraduationYear] = useState(() => String(new Date().getFullYear()));
   const [city, setCity] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
@@ -121,7 +124,7 @@ export default function ProfilePage() {
         setDateOfBirth(p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : regDob);
         setCollege(p.college || "");
         setDegree(p.degree || "");
-        setGraduationYear(p.graduation_year ? String(p.graduation_year) : "2026");
+        setGraduationYear(p.graduation_year ? String(p.graduation_year) : String(new Date().getFullYear()));
         setCity(p.city || "");
         setGithubUrl(p.github_url || "");
         setLinkedinUrl(p.linkedin_url || "");
@@ -185,7 +188,15 @@ export default function ProfilePage() {
         },
       });
       setInternCode(saved.intern_code || internCode);
-      setSuccess("Candidate profile saved to backend.");
+      const hasCleanResume = Boolean(resumeFileId && (!resumeMeta || resumeMeta.scan_status === "clean"));
+      if (hasCleanResume) {
+        setSuccess("Profile saved! Redirecting to select your Track and Interview Slot...");
+        window.setTimeout(() => {
+          router.push("/dashboard#application-step");
+        }, 700);
+      } else {
+        setSuccess("Profile saved! Next, upload your PDF resume above to unlock Track & Slot selection.");
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to save profile.");
     } finally {
@@ -499,7 +510,12 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-white/10 pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-white/10 pt-4">
+          {badge && resumeMeta?.scan_status === "clean" && internCode && (
+            <Button href="/dashboard#application-step" variant="secondary" size="md">
+              Select Track &amp; Slot <ArrowRight className="h-4 w-4" />
+            </Button>
+          )}
           <Button type="submit" size="md" disabled={saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {saving ? "Saving..." : "Save Profile"}

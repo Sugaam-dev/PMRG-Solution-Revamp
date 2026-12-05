@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -24,34 +25,18 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const router = useRouter();
   const { session, role, hydrated, isAdminOrHR, logout } = useAuth();
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (hydrated && !session) {
+      router.replace("/login");
+    }
+  }, [hydrated, session, router]);
+
+  if (!hydrated || !session) {
     return (
       <div className="section-dark min-h-[70vh] flex items-center justify-center">
-        <p className="font-mono text-sm text-fg-muted">Loading Candidate Portal...</p>
-      </div>
-    );
-  }
-
-  if (!session) {
-    return (
-      <div className="section-dark min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md w-full rounded-3xl border border-line-strong/30 bg-[#0A132A] p-8 text-center shadow-2xl">
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
-            Protected Candidate Portal
-          </span>
-          <h1 className="mt-2 text-2xl font-bold text-white">Sign in to view your portal</h1>
-          <p className="mt-2 text-sm text-fg-muted">
-            Access your candidate registration, profile, resume upload, and application status.
-          </p>
-          <div className="mt-6 flex flex-col gap-3">
-            <Button href="/login" size="lg" className="w-full">
-              Go to Login
-            </Button>
-            <Button href="/register" variant="secondary" size="lg" className="w-full">
-              New Candidate? Register Now
-            </Button>
-          </div>
-        </div>
+        <p className="font-mono text-sm text-fg-muted">
+          {!hydrated ? "Loading Candidate Portal..." : "Redirecting to login..."}
+        </p>
       </div>
     );
   }

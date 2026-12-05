@@ -173,7 +173,9 @@ function LoginInner() {
                   MFA Challenge Active
                 </div>
                 <p className="mt-1">
-                  Enter the 6-digit authenticator code for factor <span className="font-mono text-white">{factorId}</span>.
+                  {totpUri
+                    ? `Enter the 6-digit authenticator code for factor ${factorId}.`
+                    : "A 6-digit verification code has been sent to your email address. Enter it below to complete sign-in."}
                 </p>
                 {totpUri && (
                   <p className="mt-1 break-all font-mono text-[10px] text-fg-subtle">{totpUri}</p>

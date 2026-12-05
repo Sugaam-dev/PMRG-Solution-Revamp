@@ -29,35 +29,66 @@ export function getCookieValue(name: string): string {
 
 type ApiFetchOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
+  _retriedAfterRefresh?: boolean;
 };
 
+let inflightRefresh: Promise<boolean> | null = null;
+
+export async function refreshAccessToken(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (inflightRefresh) return inflightRefresh;
+  inflightRefresh = (async () => {
+    try {
+      const headers = new Headers({ Accept: "application/json", "Content-Type": "application/json" });
+      const csrf = getCookieValue("pmrg_csrf");
+      if (csrf) {
+        headers.set("X-CSRF-Token", csrf);
+      }
+      const res = await fetch("/api/v1/auth/refresh", {
+        method: "POST",
+        headers,
+        body: "{}",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+  return inflightRefresh;
+}
+
 export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptions = {}): Promise<T> {
-  const method = (options.method || "GET").toUpperCase();
-  const headers = new Headers(options.headers);
+  const { _retriedAfterRefresh = false, ...fetchInit } = options;
+  const method = (fetchInit.method || "GET").toUpperCase();
+  const headers = new Headers(fetchInit.headers);
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
 
   let body: BodyInit | undefined;
-  if (options.body !== undefined) {
-    if (options.body instanceof FormData || typeof options.body === "string" || options.body instanceof Blob) {
-      body = options.body;
+  if (fetchInit.body !== undefined) {
+    if (fetchInit.body instanceof FormData || typeof fetchInit.body === "string" || fetchInit.body instanceof Blob) {
+      body = fetchInit.body;
     } else {
       headers.set("Content-Type", "application/json");
-      body = JSON.stringify(options.body);
+      body = JSON.stringify(fetchInit.body);
     }
   }
 
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
     const csrf = getCookieValue("pmrg_csrf");
-    if (csrf && !headers.has("X-CSRF-Token")) {
+    if (csrf) {
       headers.set("X-CSRF-Token", csrf);
     }
   }
 
   const url = path.startsWith("/api/v1") ? path : `/api/v1${path.startsWith("/") ? path : `/${path}`}`;
   const res = await fetch(url, {
-    ...options,
+    ...fetchInit,
     method,
     headers,
     body,
@@ -69,6 +100,16 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
     return undefined as T;
   }
 
+  const isAuthEndpoint =
+    url.endsWith("/auth/login") || url.endsWith("/auth/refresh") || url.endsWith("/auth/logout");
+
+  if (res.status === 401 && !_retriedAfterRefresh && !isAuthEndpoint && typeof window !== "undefined") {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      return apiFetch<T>(path, { ...options, _retriedAfterRefresh: true });
+    }
+  }
+
   let data: unknown = null;
   const contentType = res.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
@@ -76,6 +117,9 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
   }
 
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined" && !url.endsWith("/auth/me") && !url.endsWith("/auth/login")) {
+      window.dispatchEvent(new Event("pmrg:unauthorized"));
+    }
     const errObj = (data && typeof data === "object" && "error" in data ? (data as { error?: Record<string, unknown> }).error : null) || {};
     const code = typeof errObj.code === "string" ? errObj.code : `HTTP_${res.status}`;
     const message = typeof errObj.message === "string" ? errObj.message : `Request failed with status ${res.status}`;

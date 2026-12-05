@@ -91,7 +91,7 @@ export function CandidateSlotPicker({
   if (days.length === 0) {
     return (
       <div className="rounded-xl border border-white/10 bg-[#060C1D] p-4 text-xs text-fg-muted">
-        No open interview slots are currently available for your cohort. Please check back later or wait for an administrator to assign a slot.
+        No open interview slots are currently available for your batch. Please check back later or wait for an administrator to assign a slot.
       </div>
     );
   }

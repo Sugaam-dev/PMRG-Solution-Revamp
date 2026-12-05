@@ -14,11 +14,29 @@ export type AdminTrackItem = {
   short_title: string;
   tagline: string;
   description: string;
-  tools: string[];
+  tools: string[] | string | null;
   capstone_example: string;
   display_order: number;
   is_active: boolean;
 };
+
+function parseToolsList(tools: unknown): string[] {
+  if (Array.isArray(tools)) return tools.map(String).filter(Boolean);
+  if (typeof tools === "string" && tools.trim() !== "") {
+    try {
+      const parsed = JSON.parse(tools);
+      if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+    } catch {
+      try {
+        const decoded = JSON.parse(atob(tools));
+        if (Array.isArray(decoded)) return decoded.map(String).filter(Boolean);
+      } catch {
+        return tools.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    }
+  }
+  return [];
+}
 
 export type AdminFAQItem = {
   id: string;
@@ -340,7 +358,7 @@ export function AdminTracksAndFAQs({
                         setEditTrackShort(t.short_title);
                         setEditTrackTagline(t.tagline || "");
                         setEditTrackDesc(t.description || "");
-                        setEditTrackTools((t.tools || []).join(", "));
+                        setEditTrackTools(parseToolsList(t.tools).join(", "));
                         setEditTrackCapstone(t.capstone_example || "");
                         setEditTrackOrder(String(t.display_order ?? 1));
                       }}
@@ -451,7 +469,7 @@ export function AdminTracksAndFAQs({
       {/* FAQs Management */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-white">Cohort FAQs ({faqs.length})</h2>
+          <h2 className="text-lg font-bold text-white">Batch FAQs ({faqs.length})</h2>
           <select
             value={faqCohortId}
             onChange={(e) => setFaqCohortId(e.target.value)}

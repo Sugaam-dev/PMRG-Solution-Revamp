@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -80,6 +80,7 @@ type PublicSlotDTO = {
   ends_at: string;
   duration_minutes: number;
   available_seats: number;
+  is_booked?: boolean;
 };
 
 type CandidateInterviewStatus = {
@@ -139,6 +140,8 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const applicationSectionRef = useRef<HTMLDivElement | null>(null);
+  const interviewSectionRef = useRef<HTMLDivElement | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -224,7 +227,7 @@ export default function DashboardPage() {
     setError("");
     setSuccess("");
     if (!selectedCohortId) {
-      setError("Please select an open cohort.");
+      setError("Please select an open batch.");
       return;
     }
     if (selectedTrackIds.length === 0) {
@@ -237,8 +240,11 @@ export default function DashboardPage() {
         method: "POST",
         body: { cohort_id: selectedCohortId, track_ids: selectedTrackIds },
       });
-      setSuccess("Draft application created.");
+      setSuccess("Draft application created. Now select an available interview slot below.");
       await loadData();
+      window.setTimeout(() => {
+        interviewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create draft application.");
     } finally {
@@ -279,7 +285,7 @@ export default function DashboardPage() {
         method: "POST",
         body: {},
       });
-      setSuccess("Application submitted successfully! Zero cohort seats were consumed.");
+      setSuccess("Application submitted successfully! Zero batch seats were consumed.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to submit application.");
@@ -348,7 +354,13 @@ export default function DashboardPage() {
                   Action Required · Next Steps
                 </span>
                 <h2 className="mt-1 text-xl font-bold text-white">
-                  Complete your profile to unlock interview booking
+                  {!reg?.profile || !cleanResume
+                    ? "Complete your profile & resume to continue"
+                    : !currentApp
+                    ? "Profile complete! Now select your Track(s)"
+                    : !interviewStatus?.active_booking
+                    ? "Tracks saved! Now select your Interview Slot"
+                    : "Interview slot confirmed! Submit your application"}
                 </h2>
               </div>
               <button
@@ -389,24 +401,24 @@ export default function DashboardPage() {
 
               <div className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
                 <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${isSubmitted ? "text-emerald-400" : "text-amber-400"}`} />
+                  <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${currentApp ? "text-emerald-400" : "text-amber-400"}`} />
                   <div>
                     <p className="font-semibold text-white">2. Select Track(s) &amp; Save Draft</p>
                     <p className="mt-0.5 text-fg-muted">
                       {currentApp
                         ? "Track draft saved."
-                        : "Choose your cohort and specialization track(s) on this dashboard, then save draft."}
+                        : "Choose your internship batch and specialization track(s) on this dashboard, then save draft."}
                     </p>
                   </div>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-brand-cyan" />
+                <CalendarClock className={`mt-0.5 h-4 w-4 shrink-0 ${interviewStatus?.active_booking ? "text-emerald-400" : "text-brand-cyan"}`} />
                 <div>
                   <p className="font-semibold text-white">3. Book Interaction Slot &amp; Submit Application</p>
                   <p className="mt-0.5 text-fg-muted">
-                    Pick your 1-hour interaction time slot, then click Submit Application.
+                    Pick an available interaction time slot, then click Submit Application.
                   </p>
                 </div>
               </div>
@@ -416,12 +428,51 @@ export default function DashboardPage() {
               <Button type="button" variant="secondary" size="sm" onClick={() => setDismissedGuide(true)}>
                 Continue to Dashboard
               </Button>
-              {(!reg?.profile || !cleanResume) && (
+              {!reg?.profile || !cleanResume ? (
                 <Link href="/profile" onClick={() => setDismissedGuide(true)}>
                   <Button type="button" size="sm">
                     Complete Profile &amp; Resume <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
                 </Link>
+              ) : !currentApp ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setDismissedGuide(true);
+                    window.setTimeout(() => {
+                      applicationSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }}
+                >
+                  Select Track(s) Now <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              ) : !interviewStatus?.active_booking ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setDismissedGuide(true);
+                    window.setTimeout(() => {
+                      interviewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }}
+                >
+                  Select Interview Slot <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setDismissedGuide(true);
+                    window.setTimeout(() => {
+                      applicationSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 50);
+                  }}
+                >
+                  Review &amp; Submit Application <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
               )}
             </div>
           </div>
@@ -488,13 +539,17 @@ export default function DashboardPage() {
               ? `Submitted ${new Date(currentApp.submitted_at).toLocaleString()}`
               : currentApp
               ? "Draft saved — submit when ready."
-              : "Select a cohort and tracks below."}
+              : "Select an internship batch and tracks below."}
           </p>
         </div>
       </div>
 
       {/* Application Form / Read-Only View */}
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5">
+      <div
+        id="application-step"
+        ref={applicationSectionRef}
+        className="scroll-mt-24 rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div>
             <h2 className="text-lg font-bold text-white">
@@ -549,7 +604,7 @@ export default function DashboardPage() {
 
             <div>
               <label htmlFor="app-cohort" className="mb-1.5 block text-xs font-semibold text-fg-muted">
-                Open Cohort
+                Internship Batch
               </label>
               <select
                 id="app-cohort"
@@ -558,7 +613,7 @@ export default function DashboardPage() {
                 className="w-full rounded-xl border border-white/15 bg-[#060D1E] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
               >
                 {openCohorts.length === 0 ? (
-                  <option value="">No open cohorts</option>
+                  <option value="">No open batches</option>
                 ) : (
                   openCohorts.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -616,7 +671,7 @@ export default function DashboardPage() {
                 <Button
                   type="button"
                   onClick={handleSubmitApplication}
-                  disabled={busy || !cleanResume || !interviewStatus?.active_booking}
+                  disabled={busy || !cleanResume}
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   Submit Application
@@ -626,8 +681,10 @@ export default function DashboardPage() {
                     A scanned-clean resume is required before submission.
                   </span>
                 ) : !interviewStatus?.active_booking ? (
-                  <span className="text-xs text-amber-300">
-                    Please select your interaction time slot below before submitting.
+                  <span className="text-xs text-fg-muted">
+                    {availableSlots.some((s) => !s.is_booked && s.available_seats > 0)
+                      ? "Tip: pick an open interview slot below now, or submit so an Admin can schedule it."
+                      : "No open slots published right now — submit your application so an Admin can assign your interview slot."}
                   </span>
                 ) : null}
               </>
@@ -637,7 +694,11 @@ export default function DashboardPage() {
       </div>
 
       {/* Interview Scheduling, Selection & Seat Reservation (Sprint A3) */}
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
+      <div
+        id="interview-step"
+        ref={interviewSectionRef}
+        className="scroll-mt-24 rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <CalendarClock className="h-5 w-5 text-brand-cyan" /> Interview &amp; Selection Status
@@ -729,7 +790,7 @@ export default function DashboardPage() {
             </p>
             {interviewStatus.seat_reservation && (
               <p className="text-emerald-200">
-                Cohort Seat Reservation: <strong>{interviewStatus.seat_reservation.status.toUpperCase()}</strong>
+                Batch Seat Reservation: <strong>{interviewStatus.seat_reservation.status.toUpperCase()}</strong>
               </p>
             )}
           </div>

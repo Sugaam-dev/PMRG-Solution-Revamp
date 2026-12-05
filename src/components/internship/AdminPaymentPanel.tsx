@@ -49,9 +49,14 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
       {payment && <>
         <p className="text-sm text-fg-muted">{payment.programme} · {payment.cohort}</p>
         <PaymentDetails payment={payment} admin />
+        {payment.provider === "disabled" && !payment.can_activate && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            Payment gateway is currently disabled (<code>PAYMENT_PROVIDER=disabled</code> in backend <code>.env</code>). Configure <code>cashfree_sandbox</code> or <code>cashfree_production</code> credentials in the backend environment to enable the <strong>Activate payment window</strong> button.
+          </div>
+        )}
         {payment.can_activate && (
           <Button type="button" disabled={busy} onClick={() => {
-            if (window.confirm("Activate this candidate’s payment window using the current programme fee and cohort duration?")) {
+            if (window.confirm("Activate this candidate’s payment window using the current programme fee and batch duration?")) {
               void mutate(`${base}/activate`, "Payment window activated.");
             }
           }}>Activate payment window</Button>

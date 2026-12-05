@@ -113,10 +113,10 @@ export function LiveProgrammeSection({
           <div>
             <span className="eyebrow">Live Admissions Directory</span>
             <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl lg:text-4xl">
-              Active Programmes, Cohorts &amp; Tracks
+              Active Programmes, Batches &amp; Tracks
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-fg-muted sm:text-base">
-              Authoritative cohort availability, track-selection limits, and eligibility requirements loaded directly from the PMRG admissions backend.
+              Authoritative batch availability, track-selection limits, and eligibility requirements loaded directly from the PMRG admissions backend.
             </p>
           </div>
           {!loading && !error && (
@@ -136,7 +136,7 @@ export function LiveProgrammeSection({
         {loading && (
           <div className="mt-8 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0A132A]/80 p-6 text-sm text-fg-muted">
             <Loader2 className="h-5 w-5 animate-spin text-brand-cyan" />
-            Loading live programme and cohort availability...
+            Loading live programme and batch availability...
           </div>
         )}
 
@@ -163,7 +163,7 @@ export function LiveProgrammeSection({
           <div className="mt-8 space-y-8">
             <div className="rounded-2xl border border-brand-cyan/30 bg-[#0A132A]/90 p-5 text-xs text-fg-muted sm:text-sm">
               <strong className="text-white">Registration Requirements:</strong> Candidates must be{" "}
-              <strong className="text-white">18 years or older</strong> (exact calendar age), verify their email, complete their profile with a scanned-clean resume, and submit within the programme&apos;s configured track limit. Registration and application submission consume zero cohort seats.
+              <strong className="text-white">18 years or older</strong> (exact calendar age), verify their email, complete their profile with a scanned-clean resume, and submit within the programme&apos;s configured track limit. Registration and application submission consume zero batch seats.
             </div>
 
             {programmes.map((prog) => {
@@ -199,14 +199,14 @@ export function LiveProgrammeSection({
                     </div>
                   </div>
 
-                  {/* Cohorts */}
+                  {/* Batches */}
                   <div className="mt-5">
                     <p className="font-mono text-[11px] uppercase tracking-wider text-fg-subtle">
-                      Open Cohorts ({openCohorts.length})
+                      Open Batches ({openCohorts.length})
                     </p>
                     {openCohorts.length === 0 ? (
                       <p className="mt-2 text-xs text-amber-300">
-                        No open cohorts are currently accepting applications for this programme.
+                        No open batches are currently accepting applications for this programme.
                       </p>
                     ) : (
                       <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

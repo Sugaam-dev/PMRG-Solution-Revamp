@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Loader2,
   Plus,
   RefreshCw,
-  UserPlus,
+  Trash2,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -84,14 +87,6 @@ type StaffDTO = {
   roles: string[];
 };
 
-type CandidateItem = {
-  enrollment_id: string | null;
-  full_name: string;
-  intern_code?: string | null;
-  application_status: string | null;
-  cohort_id?: string | null;
-};
-
 type StatsDTO = {
   summary: {
     submitted_eligible_for_scheduling: number;
@@ -105,45 +100,79 @@ type StatsDTO = {
   };
 };
 
+function formatLocalYMD(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addDaysYMD(ymd: string, delta: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return ymd;
+  const dt = new Date(y, m - 1, d + delta);
+  return formatLocalYMD(dt);
+}
+
+function previewSlotTimes(
+  windows: Array<{ start_time: string; end_time: string }>,
+  durationMin: number
+): string[] {
+  const step = Math.max(15, durationMin || 30);
+  const out: string[] = [];
+  for (const w of windows) {
+    const [sh, sm] = (w.start_time || "").split(":").map(Number);
+    const [eh, em] = (w.end_time || "").split(":").map(Number);
+    if (Number.isNaN(sh) || Number.isNaN(sm) || Number.isNaN(eh) || Number.isNaN(em)) continue;
+    const startTotal = sh * 60 + sm;
+    const endTotal = eh * 60 + em;
+    for (let cur = startTotal; cur + step <= endTotal; cur += step) {
+      const h = Math.floor(cur / 60);
+      const m = cur % 60;
+      const suffix = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      out.push(`${h12}:${String(m).padStart(2, "0")} ${suffix}`);
+    }
+  }
+  return out;
+}
+
 export default function AdminSlotsPage() {
   const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [cohorts, setCohorts] = useState<CohortDTO[]>([]);
   const [days, setDays] = useState<DayDTO[]>([]);
   const [slots, setSlots] = useState<SlotDTO[]>([]);
+  const [slotTotal, setSlotTotal] = useState(0);
+  const [slotPage, setSlotPage] = useState(1);
+  const [openFutureSlots, setOpenFutureSlots] = useState<SlotDTO[]>([]);
+  const [openSlotsTotal, setOpenSlotsTotal] = useState(0);
+
   const [bookings, setBookings] = useState<BookingDTO[]>([]);
+  const [bookingTotal, setBookingTotal] = useState(0);
+  const [bookingPage, setBookingPage] = useState(1);
+  const [statsSummary, setStatsSummary] = useState<StatsDTO["summary"] | null>(null);
   const [staff, setStaff] = useState<StaffDTO[]>([]);
-  const [candidates, setCandidates] = useState<CandidateItem[]>([]);
-  const [stats, setStats] = useState<StatsDTO["summary"] | null>(null);
 
   const [selectedCohortId, setSelectedCohortId] = useState("");
+  const [slotScope, setSlotScope] = useState<"open" | "upcoming" | "all">("open");
+  const [bookingScope, setBookingScope] = useState<"pending" | "all">("pending");
+  const [slotDayFilter, setSlotDayFilter] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Create day state
-  const [dayDate, setDayDate] = useState(() => {
-    const d = new Date(Date.now() + 2 * 86400_000);
-    return d.toISOString().slice(0, 10);
-  });
-  const [dayLabel, setDayLabel] = useState("Interview Day 1");
+  // Unified date-range + multi-time-range slot generator state
+  const [bulkStartDate, setBulkStartDate] = useState(() => formatLocalYMD(new Date(Date.now() + 86400_000)));
+  const [bulkEndDate, setBulkEndDate] = useState(() => formatLocalYMD(new Date(Date.now() + 7 * 86400_000)));
+  const [rangePreset, setRangePreset] = useState<"week" | "day" | "custom">("week");
+  const [bulkWeekdaysOnly, setBulkWeekdaysOnly] = useState(false);
+  const [bulkWindows, setBulkWindows] = useState<Array<{ start_time: string; end_time: string }>>([
+    { start_time: "10:00", end_time: "12:00" },
+    { start_time: "16:00", end_time: "18:00" },
+  ]);
 
-  // Create slot state
-  const [slotDayId, setSlotDayId] = useState("");
-  const [slotStartLocal, setSlotStartLocal] = useState(() => {
-    const d = new Date(Date.now() + 2 * 86400_000);
-    d.setHours(10, 0, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  });
   const [slotDuration, setSlotDuration] = useState("30");
   const [slotInterviewerId, setSlotInterviewerId] = useState("");
   const [slotMeetingUrl, setSlotMeetingUrl] = useState("");
-
-  // Assign slot state
-  const [assignEnrollmentId, setAssignEnrollmentId] = useState("");
-  const [assignSlotId, setAssignSlotId] = useState("");
-  const [assignMeetingUrl, setAssignMeetingUrl] = useState("");
 
   // Reschedule & meeting link state
   const [rescheduleBookingId, setRescheduleBookingId] = useState("");
@@ -152,24 +181,70 @@ export default function AdminSlotsPage() {
   const [linkBookingId, setLinkBookingId] = useState("");
   const [linkUrlInput, setLinkUrlInput] = useState("");
 
+  function handleBulkStartDateChange(next: string) {
+    setBulkStartDate(next);
+    if (!next) return;
+    if (rangePreset === "week") {
+      setBulkEndDate(addDaysYMD(next, 6));
+    } else if (rangePreset === "day" || !bulkEndDate || bulkEndDate < next) {
+      setBulkEndDate(next);
+    }
+  }
+
+  function handleBulkEndDateChange(next: string) {
+    setBulkEndDate(next);
+    if (!next || next === bulkStartDate) {
+      setRangePreset("day");
+    } else if (next === addDaysYMD(bulkStartDate, 6)) {
+      setRangePreset("week");
+    } else {
+      setRangePreset("custom");
+    }
+  }
+
   const loadAll = useCallback(async (cohortFilter?: string) => {
     setLoading(true);
     setError("");
     try {
-      const [statsRes, slotsRes, bookingsRes, staffRes, candRes] = await Promise.all([
+      const slotParams = new URLSearchParams({
+        scope: slotScope,
+        page: String(slotPage),
+        page_size: "20",
+      });
+      if (cohortFilter) slotParams.set("cohort_id", cohortFilter);
+      if (slotDayFilter) slotParams.set("day_id", slotDayFilter);
+
+      const openParams = new URLSearchParams({
+        scope: "open",
+        page: "1",
+        page_size: "100",
+      });
+      if (cohortFilter) openParams.set("cohort_id", cohortFilter);
+
+      const bookingParams = new URLSearchParams({
+        scope: bookingScope,
+        page: String(bookingPage),
+        page_size: "20",
+      });
+      if (cohortFilter) bookingParams.set("cohort_id", cohortFilter);
+
+      const [statsRes, slotsRes, openRes, bookingsRes, staffRes] = await Promise.all([
         apiFetch<StatsDTO>("/admin/interviews/stats"),
-        apiFetch<{ slots: SlotDTO[] }>(cohortFilter ? `/admin/interviews/slots?cohort_id=${cohortFilter}` : "/admin/interviews/slots"),
-        apiFetch<{ bookings: BookingDTO[] }>(cohortFilter ? `/admin/interviews/bookings?cohort_id=${cohortFilter}` : "/admin/interviews/bookings"),
+        apiFetch<{ slots: SlotDTO[]; total: number }>(`/admin/interviews/slots?${slotParams.toString()}`),
+        apiFetch<{ slots: SlotDTO[]; total: number }>(`/admin/interviews/slots?${openParams.toString()}`),
+        apiFetch<{ bookings: BookingDTO[]; total: number }>(`/admin/interviews/bookings?${bookingParams.toString()}`),
         apiFetch<{ staff: StaffDTO[] }>("/admin/interviews/staff"),
-        apiFetch<{ students: CandidateItem[] }>("/admin/students?application_status=submitted&page=1&page_size=100"),
       ]);
       const cohList = (statsRes as unknown as { cohorts?: CohortDTO[] }).cohorts || [];
       setCohorts(cohList);
-      setStats(statsRes.summary);
+      setStatsSummary(statsRes.summary || null);
       setSlots(slotsRes.slots || []);
+      setSlotTotal(slotsRes.total ?? 0);
+      setOpenFutureSlots(openRes.slots || []);
+      setOpenSlotsTotal(openRes.total ?? 0);
       setBookings(bookingsRes.bookings || []);
+      setBookingTotal(bookingsRes.total ?? 0);
       setStaff(staffRes.staff || []);
-      setCandidates((candRes.students || []).filter((s) => s.enrollment_id));
 
       const activeCoh = cohortFilter || cohList[0]?.id || "";
       if (activeCoh && !cohortFilter) {
@@ -178,9 +253,6 @@ export default function AdminSlotsPage() {
       if (activeCoh) {
         const dRes = await apiFetch<{ days: DayDTO[] }>(`/admin/interviews/days?cohort_id=${activeCoh}`);
         setDays(dRes.days || []);
-        if ((dRes.days || []).length > 0 && !slotDayId) {
-          setSlotDayId(dRes.days[0].id);
-        }
         const matchedCohort = cohList.find((c) => c.id === activeCoh);
         if (matchedCohort) {
           setSlotDuration(String(matchedCohort.slot_duration_minutes || 30));
@@ -191,61 +263,105 @@ export default function AdminSlotsPage() {
     } finally {
       setLoading(false);
     }
-  }, [slotDayId]);
+  }, [slotScope, slotPage, slotDayFilter, bookingScope, bookingPage]);
 
   useEffect(() => {
     void loadAll(selectedCohortId || undefined);
   }, [loadAll, selectedCohortId]);
 
-  async function handleCreateDay(e: React.FormEvent) {
+  async function handleBulkCreateSlots(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedCohortId || busy) return;
+    if (!bulkStartDate) {
+      setError("Please select a Start Date.");
+      return;
+    }
+    const effectiveEndDate = bulkEndDate && bulkEndDate >= bulkStartDate ? bulkEndDate : bulkStartDate;
+    for (let i = 0; i < bulkWindows.length; i++) {
+      const w = bulkWindows[i];
+      if (!w.start_time || !w.end_time || w.end_time <= w.start_time) {
+        setError(`Time range #${i + 1}: End Time must be later than Start Time.`);
+        return;
+      }
+    }
     setError("");
     setSuccess("");
     setBusy(true);
     try {
-      const res = await apiFetch<{ day: DayDTO }>("/admin/interviews/days", {
-        method: "POST",
-        body: {
-          cohort_id: selectedCohortId,
-          interview_date: dayDate,
-          day_label: dayLabel.trim(),
-          is_active: true,
-        },
-      });
-      setSlotDayId(res.day.id);
-      setSuccess(`Interview day "${res.day.day_label}" saved.`);
+      const res = await apiFetch<{ days_created: number; slots_created: number; slots_skipped: number }>(
+        "/admin/interviews/slots/bulk",
+        {
+          method: "POST",
+          body: {
+            cohort_id: selectedCohortId,
+            start_date: bulkStartDate,
+            end_date: effectiveEndDate,
+            weekdays_only: bulkWeekdaysOnly,
+            timezone_offset_min: new Date().getTimezoneOffset(),
+            duration_minutes: Number(slotDuration),
+            windows: bulkWindows,
+            interviewer_user_id: slotInterviewerId || undefined,
+            meeting_join_url: slotMeetingUrl.trim() || undefined,
+          },
+        }
+      );
+      if (res.slots_created === 0) {
+        setError(
+          `0 slots were created (${res.slots_skipped} skipped). Make sure the selected date/time is in the future, End Time is at least ${slotDuration} min after Start Time, and doesn't already exist.`
+        );
+      } else {
+        setSuccess(
+          `Created ${res.slots_created} slot(s) across ${res.days_created} day(s)${
+            res.slots_skipped > 0 ? ` (${res.slots_skipped} past/overlapping skipped)` : ""
+          }.`
+        );
+        setSlotScope("open");
+        setSlotDayFilter("");
+        setSlotPage(1);
+      }
       await loadAll(selectedCohortId);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save interview day.");
+      setError(err instanceof ApiError ? err.message : "Failed to create interview slots.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleCreateSlot(e: React.FormEvent) {
-    e.preventDefault();
-    if (!slotDayId || busy) return;
+  async function handleDeleteSlot(slot: SlotDTO) {
+    if (busy) return;
     setError("");
     setSuccess("");
     setBusy(true);
     try {
-      const isoStart = new Date(slotStartLocal).toISOString();
-      await apiFetch("/admin/interviews/slots", {
-        method: "POST",
-        body: {
-          day_id: slotDayId,
-          interviewer_user_id: slotInterviewerId || null,
-          starts_at: isoStart,
-          duration_minutes: Number(slotDuration),
-          meeting_join_url: slotMeetingUrl.trim(),
-        },
-      });
-      setSuccess("Interview slot created.");
-      setSlotMeetingUrl("");
+      await apiFetch(`/admin/interviews/slots/${slot.id}`, { method: "DELETE" });
+      setSuccess(`Deleted slot (${slot.day_label} · ${new Date(slot.starts_at).toLocaleTimeString()}).`);
       await loadAll(selectedCohortId);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create interview slot.");
+      setError(err instanceof ApiError ? err.message : "Unable to delete slot.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCleanupPastSlots() {
+    if (busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      const qs = selectedCohortId ? `?cohort_id=${encodeURIComponent(selectedCohortId)}` : "";
+      const res = await apiFetch<{ deleted_slots: number; deleted_days: number }>(
+        `/admin/interviews/slots/cleanup${qs}`,
+        { method: "POST" }
+      );
+      if (res.deleted_slots === 0 && res.deleted_days === 0) {
+        setSuccess("No expired unbooked slots or empty past days found.");
+      } else {
+        setSuccess(`Cleaned ${res.deleted_slots} expired unbooked slot(s) and ${res.deleted_days} empty past day(s) from the database.`);
+      }
+      await loadAll(selectedCohortId || undefined);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to clean up past slots.");
     } finally {
       setBusy(false);
     }
@@ -266,33 +382,6 @@ export default function AdminSlotsPage() {
       await loadAll(selectedCohortId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to update slot.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAssignSlot(e: React.FormEvent) {
-    e.preventDefault();
-    if (!assignEnrollmentId || !assignSlotId || busy) return;
-    setError("");
-    setSuccess("");
-    setBusy(true);
-    try {
-      await apiFetch("/admin/bookings/assign", {
-        method: "POST",
-        body: {
-          enrollment_id: assignEnrollmentId,
-          slot_id: assignSlotId,
-          meeting_join_url: assignMeetingUrl.trim(),
-        },
-      });
-      setSuccess("Interview slot assigned to candidate.");
-      setAssignEnrollmentId("");
-      setAssignSlotId("");
-      setAssignMeetingUrl("");
-      await loadAll(selectedCohortId);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to assign interview slot.");
     } finally {
       setBusy(false);
     }
@@ -346,9 +435,8 @@ export default function AdminSlotsPage() {
     }
   }
 
-  const openFutureSlots = slots.filter((s) => s.status === "open" && s.booked_count < s.capacity && new Date(s.starts_at) > new Date());
-  const bookedEnrollmentIds = new Set(bookings.filter((b) => b.status === "confirmed" || b.status === "completed").map((b) => b.enrollment_id));
-  const assignableCandidates = candidates.filter((c) => c.enrollment_id && !bookedEnrollmentIds.has(c.enrollment_id));
+  const slotTotalPages = Math.max(1, Math.ceil(slotTotal / 20));
+  const bookingTotalPages = Math.max(1, Math.ceil(bookingTotal / 20));
 
   return (
     <div className="space-y-6">
@@ -360,16 +448,25 @@ export default function AdminSlotsPage() {
             </div>
             <div>
               <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
-                Sprint A3 · Interview Scheduling
+                Interview Schedule Manager
               </span>
-              <h1 className="text-2xl font-bold text-white">Interview Slots &amp; Bookings</h1>
+              <h1 className="text-2xl font-bold text-white">Interview Slots &amp; Active Bookings</h1>
+              <p className="text-xs text-fg-muted mt-0.5">
+                Create interview days and time slots here. To assign or review a candidate, open{" "}
+                <Link href="/admin" className="text-brand-cyan hover:underline">Candidates &amp; Reviews</Link>.
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <select
-              aria-label="Filter by cohort"
+              aria-label="Filter by batch"
               value={selectedCohortId}
-              onChange={(e) => setSelectedCohortId(e.target.value)}
+              onChange={(e) => {
+                setSelectedCohortId(e.target.value);
+                setSlotDayFilter("");
+                setSlotPage(1);
+                setBookingPage(1);
+              }}
               className="rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white focus:border-brand-cyan focus:outline-none"
             >
               {cohorts.map((c) => (
@@ -384,25 +481,24 @@ export default function AdminSlotsPage() {
           </div>
         </div>
 
-        {stats && (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-            {[
-              ["Eligible Apps", stats.submitted_eligible_for_scheduling],
-              ["Scheduled", stats.scheduled_interviews],
-              ["Completed", stats.completed_interviews],
-              ["Evaluated", stats.evaluated_interviews],
-              ["Selected", stats.selected_candidates],
-              ["Not Selected", stats.not_selected_candidates],
-              ["Reserved Seats", stats.reserved_seats],
-              ["Confirmed Seats", stats.confirmed_seats],
-            ].map(([label, val]) => (
-              <div key={String(label)} className="rounded-xl border border-white/10 bg-[#060C1D] p-3">
-                <p className="text-[11px] text-fg-muted">{label}</p>
-                <p className="mt-0.5 text-lg font-bold text-white">{val}</p>
-              </div>
-            ))}
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-[#060C1D] p-3">
+            <p className="text-[11px] text-fg-muted">Available Open Slots</p>
+            <p className="mt-0.5 text-lg font-bold text-white">{openSlotsTotal}</p>
           </div>
-        )}
+          <div className="rounded-xl border border-white/10 bg-[#060C1D] p-3">
+            <p className="text-[11px] text-fg-muted">Scheduled Interviews</p>
+            <p className="mt-0.5 text-lg font-bold text-brand-cyan">
+              {statsSummary?.scheduled_interviews ?? 0}
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#060C1D] p-3">
+            <p className="text-[11px] text-fg-muted">Completed &amp; Decided</p>
+            <p className="mt-0.5 text-lg font-bold text-emerald-300">
+              {(statsSummary?.selected_candidates ?? 0) + (statsSummary?.not_selected_candidates ?? 0)}
+            </p>
+          </div>
+        </div>
 
         {error && (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
@@ -417,105 +513,228 @@ export default function AdminSlotsPage() {
       </div>
 
       {isAdmin && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Create Interview Day & Slot */}
-          <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5">
-            <h2 className="text-lg font-bold text-white">1. Create Interview Day &amp; Slot</h2>
-            <form onSubmit={handleCreateDay} className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end border-b border-white/10 pb-5">
+        <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5">
+          <div>
+            <h2 className="text-lg font-bold text-white">Create Interview Timings</h2>
+            <p className="text-xs text-fg-muted">
+              Select a Start Date (and End Date for multiple days), then add one or more Start Time – End Time ranges for those date(s).
+            </p>
+          </div>
+
+          <form onSubmit={handleBulkCreateSlots} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#060C1D]/60 px-3.5 py-2.5 text-xs">
+              <span className="text-fg-muted">
+                Date Range Mode:{" "}
+                <strong className="text-white">
+                  {bulkStartDate === bulkEndDate ? `${bulkStartDate} (1 day)` : `${bulkStartDate} to ${bulkEndDate}`}
+                </strong>
+              </span>
+              <div className="inline-flex rounded-lg border border-white/15 bg-[#060C1D] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangePreset("week");
+                    setBulkEndDate(addDaysYMD(bulkStartDate, 6));
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    rangePreset === "week" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                  }`}
+                >
+                  1 Week (7 Days)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangePreset("day");
+                    setBulkEndDate(bulkStartDate);
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    rangePreset === "day" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                  }`}
+                >
+                  Single Day
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="day-date" className="block text-xs text-fg-muted mb-1">Interview Date</label>
+                <label htmlFor="bulk-start" className="block text-xs font-medium text-fg-muted mb-1">
+                  Start Date
+                </label>
                 <DatePicker
-                  id="day-date"
+                  id="bulk-start"
                   required
-                  value={dayDate}
-                  onChange={setDayDate}
+                  value={bulkStartDate}
+                  minDate={formatLocalYMD(new Date())}
+                  onChange={handleBulkStartDateChange}
                   minYear={2024}
                   maxYear={2032}
-                  inputClassName="bg-[#060C1D] py-2 text-xs"
+                  inputClassName="bg-[#060C1D] py-2.5 text-xs"
                 />
               </div>
               <div>
-                <label htmlFor="day-label" className="block text-xs text-fg-muted mb-1">Day Label</label>
-                <input
-                  id="day-label"
-                  type="text"
+                <label htmlFor="bulk-end" className="block text-xs font-medium text-fg-muted mb-1">
+                  End Date
+                </label>
+                <DatePicker
+                  id="bulk-end"
                   required
-                  value={dayLabel}
-                  onChange={(e) => setDayLabel(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
+                  value={bulkEndDate}
+                  minDate={bulkStartDate || formatLocalYMD(new Date())}
+                  onChange={handleBulkEndDateChange}
+                  minYear={2024}
+                  maxYear={2032}
+                  inputClassName="bg-[#060C1D] py-2.5 text-xs"
                 />
               </div>
-              <Button type="submit" size="sm" disabled={busy || !selectedCohortId}>
-                <Plus className="h-3.5 w-3.5" /> Add Day
-              </Button>
-            </form>
+            </div>
 
-            <form onSubmit={handleCreateSlot} className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="slot-day" className="block text-xs text-fg-muted mb-1">Interview Day</label>
-                  <select
-                    id="slot-day"
-                    required
-                    value={slotDayId}
-                    onChange={(e) => setSlotDayId(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                  >
-                    <option value="">Select day...</option>
-                    {days.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.day_label} ({String(d.interview_date).slice(0, 10)})
-                      </option>
-                    ))}
-                  </select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+              <div>
+                <label htmlFor="bulk-dur" className="block text-xs text-fg-muted mb-1">Slot Duration</label>
+                <select
+                  id="bulk-dur"
+                  value={slotDuration}
+                  onChange={(e) => setSlotDuration(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
+                >
+                  {[15, 30, 45, 60, 90].map((m) => (
+                    <option key={m} value={m}>{m} min</option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#060C1D] px-3 py-2 text-xs text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bulkWeekdaysOnly}
+                  onChange={(e) => setBulkWeekdaysOnly(e.target.checked)}
+                  className="accent-brand-cyan"
+                />
+                Skip Sat &amp; Sun (Mon–Fri only)
+              </label>
+            </div>
+
+            <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#060C1D]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">
+                  Time Ranges for {bulkStartDate === bulkEndDate ? bulkStartDate : `${bulkStartDate} to ${bulkEndDate}`}
+                </span>
+                <span className="text-[11px] text-fg-muted">
+                  Add multiple start &amp; end times on the same date(s)
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {bulkWindows.map((win, idx) => (
+                  <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] items-end rounded-xl border border-white/10 bg-[#060C1D] p-3">
+                    <div>
+                      <label htmlFor={`win-start-${idx}`} className="block text-[11px] text-fg-muted mb-1">
+                        Start Time #{idx + 1}
+                      </label>
+                      <input
+                        id={`win-start-${idx}`}
+                        type="time"
+                        required
+                        value={win.start_time}
+                        onChange={(e) =>
+                          setBulkWindows((prev) =>
+                            prev.map((w, i) => (i === idx ? { ...w, start_time: e.target.value } : w))
+                          )
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-[#0A132A] px-3 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`win-end-${idx}`} className="block text-[11px] text-fg-muted mb-1">
+                        End Time #{idx + 1}
+                      </label>
+                      <input
+                        id={`win-end-${idx}`}
+                        type="time"
+                        required
+                        value={win.end_time}
+                        onChange={(e) =>
+                          setBulkWindows((prev) =>
+                            prev.map((w, i) => (i === idx ? { ...w, end_time: e.target.value } : w))
+                          )
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-[#0A132A] px-3 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end">
+                      {bulkWindows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setBulkWindows((prev) => prev.filter((_, i) => i !== idx))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {bulkWindows.length < 10 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBulkWindows((prev) => {
+                      const lastEnd = prev[prev.length - 1]?.end_time || "14:00";
+                      const [lh] = lastEnd.split(":").map(Number);
+                      const nextStartH = Math.min(22, Number.isNaN(lh) ? 14 : lh + 1);
+                      const nextEndH = Math.min(23, nextStartH + 2);
+                      return [
+                        ...prev,
+                        {
+                          start_time: `${String(nextStartH).padStart(2, "0")}:00`,
+                          end_time: `${String(nextEndH).padStart(2, "0")}:00`,
+                        },
+                      ];
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-cyan/35 bg-brand/20 px-3 py-1.5 text-xs font-medium text-brand-cyan hover:bg-brand/30"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Another Start &amp; End Time (Same Date)
+                </button>
+              )}
+            </div>
+
+            {(() => {
+              const preview = previewSlotTimes(bulkWindows, Number(slotDuration));
+              return (
+                <div className="rounded-xl border border-brand-cyan/20 bg-brand/10 px-4 py-2.5 text-xs text-fg-muted">
+                  <span className="font-semibold text-white">Slots per day preview ({preview.length}):</span>{" "}
+                  {preview.length > 0 ? preview.join(", ") : "Select valid Start & End times"}
                 </div>
-                <div>
-                  <label htmlFor="slot-start" className="block text-xs text-fg-muted mb-1">Start Time (Local)</label>
-                  <input
-                    id="slot-start"
-                    type="datetime-local"
-                    required
-                    value={slotStartLocal}
-                    onChange={(e) => setSlotStartLocal(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="slot-dur" className="block text-xs text-fg-muted mb-1">Duration (minutes)</label>
-                  <select
-                    id="slot-dur"
-                    value={slotDuration}
-                    onChange={(e) => setSlotDuration(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                  >
-                    {[15, 30, 45, 60, 90].map((m) => (
-                      <option key={m} value={m}>{m} min</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="slot-int" className="block text-xs text-fg-muted mb-1">Interviewer (Optional)</label>
-                  <select
-                    id="slot-int"
-                    value={slotInterviewerId}
-                    onChange={(e) => setSlotInterviewerId(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                  >
-                    <option value="">Unassigned</option>
-                    {staff.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.full_name} ({st.roles.join(", ")})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              );
+            })()}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="bulk-int" className="block text-xs text-fg-muted mb-1">Interviewer (Optional)</label>
+                <select
+                  id="bulk-int"
+                  value={slotInterviewerId}
+                  onChange={(e) => setSlotInterviewerId(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
+                >
+                  <option value="">Unassigned</option>
+                  {staff.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.full_name} ({st.roles.join(", ")})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label htmlFor="slot-url" className="block text-xs text-fg-muted mb-1">
-                  Meeting Link (Optional HTTPS: meet.google.com / teams.microsoft.com / zoom.us)
+                <label htmlFor="bulk-url" className="block text-xs text-fg-muted mb-1">
+                  Default Meeting Link (Optional HTTPS)
                 </label>
                 <input
-                  id="slot-url"
+                  id="bulk-url"
                   type="url"
                   value={slotMeetingUrl}
                   onChange={(e) => setSlotMeetingUrl(e.target.value)}
@@ -523,145 +742,241 @@ export default function AdminSlotsPage() {
                   className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
                 />
               </div>
-              <Button type="submit" size="sm" disabled={busy || !slotDayId}>
-                <Plus className="h-3.5 w-3.5" /> Create Slot
-              </Button>
-            </form>
-          </div>
+            </div>
 
-          {/* Assign Candidate to Slot */}
-          <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
-            <h2 className="text-lg font-bold text-white">2. Assign Open Slot to Submitted Candidate</h2>
-            <p className="text-xs text-fg-muted">
-              Uses the same atomic slot capacity lock as candidate self-booking. Only submitted candidates without an active booking are listed.
-            </p>
-            <form onSubmit={handleAssignSlot} className="space-y-3">
-              <div>
-                <label htmlFor="assign-cand" className="block text-xs text-fg-muted mb-1">Submitted Candidate</label>
-                <select
-                  id="assign-cand"
-                  required
-                  value={assignEnrollmentId}
-                  onChange={(e) => setAssignEnrollmentId(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                >
-                  <option value="">Select candidate...</option>
-                  {assignableCandidates.map((c) => (
-                    <option key={c.enrollment_id!} value={c.enrollment_id!}>
-                      {c.full_name} ({c.intern_code || "No code"})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="assign-slot" className="block text-xs text-fg-muted mb-1">Available Open Slot</label>
-                <select
-                  id="assign-slot"
-                  required
-                  value={assignSlotId}
-                  onChange={(e) => setAssignSlotId(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                >
-                  <option value="">Select open slot...</option>
-                  {openFutureSlots.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.day_label} · {new Date(s.starts_at).toLocaleString()} ({s.duration_minutes}m)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="assign-url" className="block text-xs text-fg-muted mb-1">Override Meeting Link (Optional)</label>
-                <input
-                  id="assign-url"
-                  type="url"
-                  value={assignMeetingUrl}
-                  onChange={(e) => setAssignMeetingUrl(e.target.value)}
-                  placeholder="https://meet.google.com/..."
-                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <Button type="submit" size="sm" disabled={busy || !assignEnrollmentId || !assignSlotId}>
-                <UserPlus className="h-3.5 w-3.5" /> Assign Interview Slot
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" size="sm" disabled={busy || !selectedCohortId || bulkWindows.length === 0}>
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Create Slots
               </Button>
-            </form>
-          </div>
+              {error && <span className="text-xs text-rose-300">{error}</span>}
+              {success && <span className="text-xs text-emerald-300">{success}</span>}
+            </div>
+          </form>
         </div>
       )}
 
       {/* Slots Table */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
-        <h2 className="text-lg font-bold text-white mb-4">Interview Slots ({slots.length})</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-white">
+            Interview Slots ({slotTotal})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-white/15 bg-[#060C1D] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setSlotScope("open");
+                  setSlotPage(1);
+                }}
+                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  slotScope === "open" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                }`}
+              >
+                Available
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSlotScope("upcoming");
+                  setSlotPage(1);
+                }}
+                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  slotScope === "upcoming" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                }`}
+              >
+                Upcoming All
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSlotScope("all");
+                  setSlotPage(1);
+                }}
+                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  slotScope === "all" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                }`}
+              >
+                All History
+              </button>
+            </div>
+            <select
+              aria-label="Filter slots by day"
+              value={slotDayFilter}
+              onChange={(e) => {
+                setSlotDayFilter(e.target.value);
+                setSlotPage(1);
+              }}
+              className="rounded-xl border border-white/15 bg-[#060C1D] px-3 py-1.5 text-xs text-white focus:border-brand-cyan focus:outline-none"
+            >
+              <option value="">All Days ({days.length})</option>
+              {days.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.day_label} ({d.interview_date.slice(0, 10)})
+                </option>
+              ))}
+            </select>
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={handleCleanupPastSlots}
+                title="Delete expired unbooked slots and empty past interview days from the database"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Clean Past Unbooked
+              </Button>
+            )}
+          </div>
+        </div>
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-fg-muted"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
         ) : slots.length === 0 ? (
-          <p className="text-sm text-fg-muted">No interview slots created yet.</p>
+          <p className="text-sm text-fg-muted">
+            No interview slots match the selected filter.
+          </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-fg-muted">
-                <tr>
-                  <th className="py-2 pr-3">Day &amp; Time</th>
-                  <th className="py-2 pr-3">Duration</th>
-                  <th className="py-2 pr-3">Interviewer</th>
-                  <th className="py-2 pr-3">Occupancy</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-white">
-                {slots.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2.5 pr-3">
-                      <div className="font-medium">{s.day_label}</div>
-                      <div className="text-fg-muted">{new Date(s.starts_at).toLocaleString()}</div>
-                    </td>
-                    <td className="py-2.5 pr-3">{s.duration_minutes} min</td>
-                    <td className="py-2.5 pr-3">{s.interviewer_name || "Unassigned"}</td>
-                    <td className="py-2.5 pr-3">
-                      {s.booked_count}/{s.capacity}
-                      {s.candidate_name && <div className="text-brand-cyan">{s.candidate_name}</div>}
-                    </td>
-                    <td className="py-2.5 pr-3">{s.status}</td>
-                    <td className="py-2.5 pr-3">
-                      {isAdmin && s.booked_count === 0 && s.status !== "cancelled" && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleSlotBlock(s)}
-                          className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/10"
-                        >
-                          {s.status === "open" ? "Block" : "Unblock"}
-                        </button>
-                      )}
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/10 text-fg-muted">
+                  <tr>
+                    <th className="py-2 pr-3">Day &amp; Time</th>
+                    <th className="py-2 pr-3">Duration</th>
+                    <th className="py-2 pr-3">Interviewer</th>
+                    <th className="py-2 pr-3">Occupancy</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2 pr-3">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-white">
+                  {slots.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2.5 pr-3">
+                        <div className="font-medium">{s.day_label} ({String(s.interview_date).slice(0, 10)})</div>
+                        <div className="text-fg-muted">
+                          {new Date(s.starts_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {" – "}
+                          {new Date(s.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3">{s.duration_minutes} min</td>
+                      <td className="py-2.5 pr-3">{s.interviewer_name || "Unassigned"}</td>
+                      <td className="py-2.5 pr-3">
+                        {s.booked_count}/{s.capacity}
+                        {s.candidate_name && <div className="text-brand-cyan">{s.candidate_name}</div>}
+                      </td>
+                      <td className="py-2.5 pr-3">{s.status}</td>
+                      <td className="py-2.5 pr-3">
+                        {isAdmin && s.booked_count === 0 && s.status !== "cancelled" && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSlotBlock(s)}
+                              className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/10"
+                            >
+                              {s.status === "open" ? "Block" : "Unblock"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSlot(s)}
+                              aria-label="Delete unbooked slot"
+                              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-fg-muted">
+              <span>
+                Showing page <strong className="text-white">{slotPage}</strong> of{" "}
+                <strong className="text-white">{slotTotalPages}</strong> ({slotTotal} total)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={slotPage <= 1 || loading}
+                  onClick={() => setSlotPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={slotPage >= slotTotalPages || loading}
+                  onClick={() => setSlotPage((p) => p + 1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+                >
+                  Next <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
       {/* Bookings Table with Reschedule & Meeting Link */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
-        <h2 className="text-lg font-bold text-white">Scheduled &amp; Completed Interviews ({bookings.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-white">
+            Scheduled &amp; Pending Interviews ({bookingTotal})
+          </h2>
+          <div className="inline-flex rounded-xl border border-white/15 bg-[#060C1D] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setBookingScope("pending");
+                setBookingPage(1);
+              }}
+              className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                bookingScope === "pending" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+              }`}
+            >
+              Active / Pending Decision
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBookingScope("all");
+                setBookingPage(1);
+              }}
+              className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                bookingScope === "all" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+              }`}
+            >
+              All (incl. Selected)
+            </button>
+          </div>
+        </div>
         {bookings.length === 0 ? (
-          <p className="text-sm text-fg-muted">No interview bookings yet.</p>
+          <p className="text-sm text-fg-muted">
+            {bookingScope === "pending"
+              ? "No pending interviews — switch to All (incl. Selected) to view completed decisions."
+              : "No interview bookings yet."}
+          </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-fg-muted">
-                <tr>
-                  <th className="py-2 pr-3">Candidate</th>
-                  <th className="py-2 pr-3">Schedule</th>
-                  <th className="py-2 pr-3">Source / Status</th>
-                  <th className="py-2 pr-3">Meeting Link</th>
-                  <th className="py-2 pr-3">Evaluation / Decision</th>
-                  <th className="py-2 pr-3">Admin Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-white">
-                {bookings.map((b) => (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/10 text-fg-muted">
+                  <tr>
+                    <th className="py-2 pr-3">Candidate</th>
+                    <th className="py-2 pr-3">Schedule</th>
+                    <th className="py-2 pr-3">Source / Status</th>
+                    <th className="py-2 pr-3">Meeting Link</th>
+                    <th className="py-2 pr-3">Evaluation / Decision</th>
+                    <th className="py-2 pr-3">Admin Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-white">
+                  {bookings.map((b) => (
                   <tr key={b.id}>
                     <td className="py-2.5 pr-3">
                       <div className="font-medium">{b.candidate_name}</div>
@@ -722,9 +1037,34 @@ export default function AdminSlotsPage() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-fg-muted">
+              <span>
+                Showing page <strong className="text-white">{bookingPage}</strong> of{" "}
+                <strong className="text-white">{bookingTotalPages}</strong> ({bookingTotal} total)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bookingPage <= 1 || loading}
+                  onClick={() => setBookingPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={bookingPage >= bookingTotalPages || loading}
+                  onClick={() => setBookingPage((p) => p + 1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-white disabled:opacity-40"
+                >
+                  Next <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         {isAdmin && rescheduleBookingId && (

@@ -34,6 +34,7 @@ function Payments() {
   const [cohorts, setCohorts] = useState<Option[]>([]);
   const [filters, setFilters] = useState("");
   const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -43,11 +44,12 @@ function Payments() {
     setError("");
     try {
       const [list, totals, open] = await Promise.all([
-        apiFetch<{ payments: Row[] }>(`/admin/payments?page=${page}&${filters}`),
+        apiFetch<{ payments: Row[]; total: number }>(`/admin/payments?page=${page}&${filters}`),
         apiFetch<Stats>("/admin/payments/stats"),
         apiFetch<{ exceptions: Exception[] | null }>("/admin/payments/exceptions"),
       ]);
       setRows(list.payments);
+      setTotal(list.total ?? 0);
       setStats(totals);
       setExceptions(open.exceptions ?? []);
     } catch (error) {
@@ -56,6 +58,8 @@ function Payments() {
       setBusy(false);
     }
   }, [filters, page]);
+
+  const totalPages = Math.max(1, Math.ceil(total / 50));
 
   useEffect(() => { void update(); }, [update]);
   useEffect(() => {
@@ -97,7 +101,7 @@ function Payments() {
         <label className="text-sm">Candidate name or enrolment ID
           <input name="search" className={`mt-1 block w-full ${paymentField}`} maxLength={150} />
         </label>
-        {[{ label: "Programme", name: "programme", options: programmes }, { label: "Cohort", name: "cohort", options: cohorts }].map(({ label, name, options }) => (
+        {[{ label: "Programme", name: "programme", options: programmes }, { label: "Batch", name: "cohort", options: cohorts }].map(({ label, name, options }) => (
           <label key={name} className="text-sm">{label}
             <select name={name} className={`mt-1 block w-full ${paymentField}`}>
               <option value="">All</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -122,7 +126,7 @@ function Payments() {
       <div className="overflow-x-auto rounded-xl border border-line bg-[#0A132A]">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="bg-white/[0.04] text-fg-muted">
-            <tr>{["Candidate", "Programme and cohort", "Expected amount", "Status", "Record"].map((text) => <th scope="col" key={text} className="p-3">{text}</th>)}</tr>
+            <tr>{["Candidate", "Programme and batch", "Expected amount", "Status", "Record"].map((text) => <th scope="col" key={text} className="p-3">{text}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/10">
             {rows.map((row) => <tr key={row.enrollment_id}>
@@ -137,10 +141,15 @@ function Payments() {
         {busy ? <p role="status" className="p-3 text-fg-muted">Loading payment records…</p> :
           rows.length === 0 && <p className="p-3 text-fg-muted">No payment records match these filters.</p>}
       </div>
-      <div className="flex items-center gap-3 text-sm">
-        <Button type="button" size="sm" variant="secondary" disabled={page === 1 || busy} onClick={() => setPage(page - 1)}>Previous</Button>
-        <span>Page {page}</span>
-        <Button type="button" size="sm" variant="secondary" disabled={rows.length < 50 || busy || page === 200} onClick={() => setPage(page + 1)}>Next</Button>
+      <div className="flex items-center justify-between gap-3 text-xs text-fg-muted">
+        <span>
+          Showing page <strong className="text-white">{page}</strong> of{" "}
+          <strong className="text-white">{totalPages}</strong> ({total} total)
+        </span>
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" variant="secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={page >= totalPages || busy || page >= 200} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>
       </div>
       {selected && <AdminPaymentPanel key={selected} enrollment={selected} onChange={update} />}
       {exceptions.length > 0 && <details className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4">
