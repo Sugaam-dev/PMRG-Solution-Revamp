@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminPaymentPanel } from "@/components/internship/AdminPaymentPanel";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { money, paymentError, paymentField, paymentLabels } from "@/lib/payments";
@@ -111,10 +112,10 @@ function Payments() {
           </select>
         </label>
         <label className="text-sm">Selected from (UTC)
-          <input type="date" name="from" className={`mt-1 block w-full ${paymentField}`} />
+          <DatePicker name="from" className="mt-1" inputClassName={paymentField} />
         </label>
         <label className="text-sm">Selected before (UTC)
-          <input type="date" name="until" className={`mt-1 block w-full ${paymentField}`} />
+          <DatePicker name="until" className="mt-1" inputClassName={paymentField} />
         </label>
         <Button type="submit" size="sm" disabled={busy}>Apply filters</Button>
       </form>

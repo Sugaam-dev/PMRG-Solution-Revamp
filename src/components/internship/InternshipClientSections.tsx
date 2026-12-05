@@ -20,34 +20,49 @@ import { Tilt3DCard } from "@/components/internship/Tilt3DCard";
 import {
   COMMON_FOUNDATION,
   DEFAULT_EVALUATIONS,
-  INTERNSHIP_FAQS,
-  TECHNICAL_TRACKS,
 } from "@/lib/internship-data";
+import type {
+  PublicCohortDTO,
+  PublicFAQDTO,
+  PublicTrackDTO,
+} from "@/components/internship/LiveProgrammeSection";
 import { cn } from "@/lib/utils";
 
-const TIMELINE_NODES = [
-  { id: "m1", step: "M1", label: "Induction & Foundation", targetPhase: "m1-3" as const },
-  { id: "m2", step: "M2", label: "Track + Installment 2", targetPhase: "m1-3" as const },
-  { id: "m3", step: "M3", label: "Capstone & 100-Pt Review", targetPhase: "m1-3" as const },
-  { id: "m4", step: "M4–6", label: "PPO Stipend / OJT", targetPhase: "m4-6" as const },
-];
+function formatINR(rupees: number): string {
+  return `₹${rupees.toLocaleString("en-IN")}`;
+}
 
-export function JourneyAndFeeSection() {
+export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | null }) {
   const [flipped, setFlipped] = useState(false);
+
+  const durationMonths = cohort?.duration_months ?? 0;
+  const weeklyMin = cohort?.weekly_target_hours_min ?? 0;
+  const weeklyMax = cohort?.weekly_target_hours_max ?? 0;
+  const monthlyFee = cohort?.monthly_fee_paise !== undefined ? Math.round(cohort.monthly_fee_paise / 100) : 0;
+  const installmentAmt = monthlyFee * 3;
+  const stipendMonthly = cohort?.ppo_stipend_paise !== undefined ? Math.round(cohort.ppo_stipend_paise / 100) : 0;
+  const stipendTotal = stipendMonthly * 3;
+  const ctcLabel = cohort?.indicative_ctc_label || "—";
+  const cutoffScore = cohort?.cutoff_score ?? 0;
+  const minAttPct = cohort?.min_attendance_bps !== undefined ? Math.round(cohort.min_attendance_bps / 100) : 0;
+  const inst2Month = cohort?.installment2_due_month ?? 0;
+
+  const monthlyFeeLabel = cohort ? `${formatINR(monthlyFee)}/mo` : "—";
+  const stipendLabel = cohort ? `${formatINR(stipendMonthly)}/mo` : "—";
 
   return (
     <section className="section-light py-16 sm:py-24">
       <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 2xl:max-w-[1600px]">
         {/* Section Heading */}
         <div className="max-w-3xl">
-          <span className="eyebrow-light">6-Month Hybrid Structure</span>
+          <span className="eyebrow-light">{durationMonths}-Month Hybrid Structure</span>
           <h2 className="mt-3 text-3xl font-bold text-fg-dark sm:text-4xl lg:text-5xl">
-            Full 6-Month Internship for{" "}
+            Full {durationMonths}-Month Internship for{" "}
             <span className="text-brand">Every Enrolled Student</span>
           </h2>
           <p className="mt-3 text-base text-fg-dark-muted sm:text-lg">
-            Every student completes all 6 months (<strong>35–40 hrs/week</strong>) at{" "}
-            <strong>₹4,000/month</strong>—whether on the merit PPO live-project track or the guided Improvement &amp; OJT track.
+            Every student completes all {durationMonths} months (<strong>{weeklyMin}–{weeklyMax} hrs/week</strong>) at{" "}
+            <strong>{monthlyFeeLabel}</strong>—whether on the merit PPO live-project track or the guided Improvement &amp; OJT track.
           </p>
         </div>
 
@@ -58,9 +73,9 @@ export function JourneyAndFeeSection() {
               <Clock className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-fg-dark">Guaranteed 6-Month Duration</p>
+              <p className="text-sm font-bold text-fg-dark">Guaranteed {durationMonths}-Month Duration</p>
               <p className="mt-0.5 text-xs leading-relaxed text-fg-dark-muted">
-                Full 6 months for every student—PPO Live Projects or Guided OJT.
+                Full {durationMonths} months for every student—PPO Live Projects or Guided OJT.
               </p>
             </div>
           </div>
@@ -70,9 +85,9 @@ export function JourneyAndFeeSection() {
               <IndianRupee className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-fg-dark">₹4,000/mo Across All 6 Months</p>
+              <p className="text-sm font-bold text-fg-dark">{monthlyFeeLabel} Across All {durationMonths} Months</p>
               <p className="mt-0.5 text-xs leading-relaxed text-fg-dark-muted">
-                Same fee on both paths: ₹12,000 (M1–3) + ₹12,000 (M4–6 in Month 2).
+                Same fee on both paths: {installmentAmt > 0 ? `${formatINR(installmentAmt)} (M1–3) + ${formatINR(installmentAmt)} (M4–6 in Month ${inst2Month})` : "Two 3-month installments"}.
               </p>
             </div>
           </div>
@@ -84,7 +99,7 @@ export function JourneyAndFeeSection() {
             <div>
               <p className="text-sm font-bold text-slate-900">Merit Stipend + PPO Offer</p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                PPO interns earn <strong>₹12,000/mo</strong> in M4–6 + ₹3–4 LPA offer path.
+                PPO interns earn <strong>{stipendLabel}</strong> in M4–6 + {ctcLabel} offer path.
               </p>
             </div>
           </div>
@@ -111,7 +126,7 @@ export function JourneyAndFeeSection() {
                     Months 1 to 3 · Common Foundation
                   </span>
                   <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand">
-                    35–40 hrs/week
+                    {weeklyMin}–{weeklyMax} hrs/week
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-2xl font-bold text-fg-dark">
@@ -148,8 +163,8 @@ export function JourneyAndFeeSection() {
                 </span>
                 <p className="mt-1 text-sm text-fg-dark-muted sm:text-base">
                   100-point structured review across technical skills, capstone, SDLC, and HR discussion. Scoring{" "}
-                  <strong className="text-fg-dark">≥ 70/100</strong> with{" "}
-                  <strong className="text-fg-dark">≥ 85% attendance</strong> shortlists you for the PPO Pathway.
+                  <strong className="text-fg-dark">≥ {cutoffScore}/100</strong> with{" "}
+                  <strong className="text-fg-dark">≥ {minAttPct}% attendance</strong> shortlists you for the PPO Pathway.
                 </p>
               </div>
 
@@ -170,12 +185,12 @@ export function JourneyAndFeeSection() {
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-base font-bold text-slate-900">PPO Pathway</h4>
                       <span className="font-mono text-xs font-bold text-emerald-700">
-                        +₹12,000/mo
+                        +{stipendLabel}
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
                       Work on supervised live PMRG projects under a written offer, leading to an indicative{" "}
-                      <strong className="text-slate-900">₹3–4 LPA</strong> full-time offer upon completion.
+                      <strong className="text-slate-900">{ctcLabel}</strong> full-time offer upon completion.
                     </p>
                   </div>
 
@@ -183,7 +198,7 @@ export function JourneyAndFeeSection() {
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-base font-bold text-slate-900">Improvement &amp; OJT</h4>
                       <span className="font-mono text-xs font-bold text-brand">
-                        Full 6 Months
+                        Full {durationMonths} Months
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
@@ -235,7 +250,7 @@ export function JourneyAndFeeSection() {
                       Flip for PPO ROI
                     </motion.button>
                   </div>
-                  <h3 className="mt-3 text-2xl font-bold">₹4,000 / month · All 6 Months</h3>
+                  <h3 className="mt-3 text-2xl font-bold">{monthlyFee > 0 ? `${formatINR(monthlyFee)} / month` : "Programme Fee"} · All {durationMonths} Months</h3>
                   <p className="mt-1 text-sm text-fg-muted">
                     Applies to both PPO &amp; Improvement pathways. Pay Installment 1 after selection.
                   </p>
@@ -244,21 +259,21 @@ export function JourneyAndFeeSection() {
                     <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-4">
                       <div>
                         <p className="text-sm font-semibold text-white">Installment 1 (Months 1–3)</p>
-                        <p className="text-xs text-fg-subtle">After Selection (3 × ₹4,000)</p>
+                        <p className="text-xs text-fg-subtle">After Selection {monthlyFee > 0 ? `(3 × ${formatINR(monthlyFee)})` : ""}</p>
                       </div>
-                      <span className="font-mono text-lg font-bold text-brand-cyan">₹12,000</span>
+                      <span className="font-mono text-lg font-bold text-brand-cyan">{installmentAmt > 0 ? formatINR(installmentAmt) : "TBD"}</span>
                     </div>
 
                     <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-4">
                       <div>
                         <p className="text-sm font-semibold text-white">Installment 2 (Months 4–6)</p>
-                        <p className="text-xs text-fg-subtle">Due in Month 2 (3 × ₹4,000)</p>
+                        <p className="text-xs text-fg-subtle">Due in Month {inst2Month} {monthlyFee > 0 ? `(3 × ${formatINR(monthlyFee)})` : ""}</p>
                       </div>
-                      <span className="font-mono text-lg font-bold text-white">₹12,000</span>
+                      <span className="font-mono text-lg font-bold text-white">{installmentAmt > 0 ? formatINR(installmentAmt) : "TBD"}</span>
                     </div>
 
                     <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-fg-muted">
-                      Every enrolled student receives a 6-month completion certificate &amp; mentor evaluation.
+                      Every enrolled student receives a {durationMonths}-month completion certificate &amp; mentor evaluation.
                     </div>
                   </div>
                 </div>
@@ -294,7 +309,7 @@ export function JourneyAndFeeSection() {
                   </div>
                   <h3 className="mt-3 text-2xl font-bold">Earn Back + Launch Career</h3>
                   <p className="mt-1 text-sm text-fg-muted">
-                    Clear Month-3 review (≥70/100 &amp; 85% attendance) to unlock:
+                    Clear Month-3 review (≥{cutoffScore}/100 &amp; {minAttPct}% attendance) to unlock:
                   </p>
 
                   <div className="mt-5 space-y-3">
@@ -303,10 +318,10 @@ export function JourneyAndFeeSection() {
                         <IndianRupee className="h-5 w-5 text-emerald-300 shrink-0" />
                         <div>
                           <p className="text-sm font-semibold text-emerald-200">PPO Stipend (M4–6)</p>
-                          <p className="text-xs text-emerald-200/75">3 months × ₹12,000/mo</p>
+                          <p className="text-xs text-emerald-200/75">{stipendMonthly > 0 ? `3 months × ${formatINR(stipendMonthly)}/mo` : "Merit-based live projects"}</p>
                         </div>
                       </div>
-                      <span className="font-mono text-lg font-bold text-emerald-300">+₹36,000</span>
+                      <span className="font-mono text-lg font-bold text-emerald-300">{stipendTotal > 0 ? `+${formatINR(stipendTotal)}` : "Merit"}</span>
                     </div>
 
                     <div className="flex items-center justify-between rounded-xl border border-brand-cyan/30 bg-brand/15 p-4">
@@ -317,7 +332,7 @@ export function JourneyAndFeeSection() {
                           <p className="text-xs text-fg-muted">Upon programme completion</p>
                         </div>
                       </div>
-                      <span className="font-mono text-base font-bold text-brand-cyan">₹3–4 LPA</span>
+                      <span className="font-mono text-base font-bold text-brand-cyan">{ctcLabel}</span>
                     </div>
                   </div>
                 </div>
@@ -337,75 +352,89 @@ export function JourneyAndFeeSection() {
   );
 }
 
-export function Tracks3DSection() {
-  const tracks = TECHNICAL_TRACKS;
-
+export function Tracks3DSection({
+  tracks = [],
+  loading = false,
+}: {
+  tracks?: PublicTrackDTO[];
+  loading?: boolean;
+}) {
   return (
     <section id="tracks" className="section-navy py-16 sm:py-24 overflow-hidden">
       <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 2xl:max-w-[1600px]">
         <div className="max-w-3xl">
           <span className="eyebrow">Select One or More Tracks</span>
           <h2 className="mt-3 text-3xl font-bold text-white sm:text-4xl lg:text-5xl">
-            {tracks.length} industry tracks built around real engineering work
+            {tracks.length > 0 ? `${tracks.length} industry tracks built around real engineering work` : "Industry tracks built around real engineering work"}
           </h2>
           <p className="mt-3 text-base text-fg-muted sm:text-lg">
             Choose one primary track or combine multiple specializations during registration to build a production-grade capstone mentored by PMRG engineers.
           </p>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {tracks.map((track, idx) => (
-            <Reveal key={track.id} delay={idx * 0.06} className="h-full">
-              <Tilt3DCard glowColor={track.glowColor} className="flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-full border border-brand-cyan/30 bg-brand/20 px-3 py-1 font-mono text-[11px] font-semibold text-brand-cyan">
-                      {track.badge}
-                    </span>
-                    <Cpu className="h-5 w-5 text-brand-light/70" />
-                  </div>
-
-                  <h3 className="mt-5 text-xl font-bold text-white">{track.title}</h3>
-                  <p className="mt-1.5 text-sm font-medium text-brand-light">{track.tagline}</p>
-                  <p className="mt-3 text-sm leading-relaxed text-fg-muted">{track.description}</p>
-
-                  <div className="mt-5 flex flex-wrap gap-1.5">
-                    {track.tools.map((tool) => (
-                      <span
-                        key={tool}
-                        className="rounded-md border border-white/10 bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-fg-muted"
-                      >
-                        {tool}
+        {loading ? (
+          <div className="mt-12 rounded-2xl border border-white/10 bg-[#0A132A]/70 p-8 text-sm text-fg-muted">
+            Loading live tracks from PMRG admissions backend...
+          </div>
+        ) : tracks.length === 0 ? (
+          <div className="mt-12 rounded-2xl border border-white/10 bg-[#0A132A]/70 p-8 text-sm text-fg-muted">
+            No active tracks are currently published.
+          </div>
+        ) : (
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {tracks.map((track, idx) => (
+              <Reveal key={track.id} delay={idx * 0.06} className="h-full">
+                <Tilt3DCard glowColor={track.glow_color || "rgba(56, 189, 248, 0.35)"} className="flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full border border-brand-cyan/30 bg-brand/20 px-3 py-1 font-mono text-[11px] font-semibold text-brand-cyan">
+                        {track.badge || `Track ${String(idx + 1).padStart(2, "0")}`}
                       </span>
-                    ))}
-                  </div>
-                </div>
+                      <Cpu className="h-5 w-5 text-brand-light/70" />
+                    </div>
 
-                <div className="mt-6 border-t border-white/10 pt-4">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-fg-subtle">
-                    Sample Capstone
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-white/90">{track.capstoneExample}</p>
-                  <Link
-                    href={`/register?track=${track.id}`}
-                    className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-cyan transition-all hover:gap-2.5"
-                  >
-                    Select {track.shortTitle}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
-              </Tilt3DCard>
-            </Reveal>
-          ))}
-        </div>
+                    <h3 className="mt-5 text-xl font-bold text-white">{track.title}</h3>
+                    <p className="mt-1.5 text-sm font-medium text-brand-light">{track.tagline}</p>
+                    <p className="mt-3 text-sm leading-relaxed text-fg-muted">{track.description}</p>
+
+                    <div className="mt-5 flex flex-wrap gap-1.5">
+                      {(track.tools || []).map((tool) => (
+                        <span
+                          key={tool}
+                          className="rounded-md border border-white/10 bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-fg-muted"
+                        >
+                          {tool}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-6 border-t border-white/10 pt-4">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-fg-subtle">
+                      Sample Capstone
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-white/90">{track.capstone_example}</p>
+                    <Link
+                      href={`/register?track=${track.slug}`}
+                      className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-cyan transition-all hover:gap-2.5"
+                    >
+                      Select {track.short_title}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                </Tilt3DCard>
+              </Reveal>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
-export function RubricAndFoundationSection() {
-  const cutoffScore = 70;
-  const minAttendance = 85;
+export function RubricAndFoundationSection({ cohort }: { cohort?: PublicCohortDTO | null }) {
+  const cutoffScore = cohort?.cutoff_score ?? 0;
+  const minAttendance = cohort?.min_attendance_bps !== undefined ? Math.round(cohort.min_attendance_bps / 100) : 0;
   const rubricWeights = DEFAULT_EVALUATIONS;
 
   return (
@@ -451,7 +480,7 @@ export function RubricAndFoundationSection() {
                 Transparent 100-Point Scorecard
               </h3>
               <p className="mt-1.5 text-sm text-fg-dark-muted">
-                Track your live score across all {rubricWeights.length} weighted pillars inside your Intern Portal.
+                Track your progress across all {rubricWeights.length} weighted pillars during your Month-3 evaluation review.
               </p>
 
               <div className="mt-6 space-y-4">
@@ -487,9 +516,14 @@ export function RubricAndFoundationSection() {
   );
 }
 
-export function InternshipFAQSection() {
+export function InternshipFAQSection({
+  faqs = [],
+  loading = false,
+}: {
+  faqs?: PublicFAQDTO[];
+  loading?: boolean;
+}) {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
-  const faqs = INTERNSHIP_FAQS;
 
   return (
     <section className="section-light py-16 sm:py-24">
@@ -502,43 +536,53 @@ export function InternshipFAQSection() {
         </div>
 
         <div className="mt-10 space-y-3">
-          {faqs.map((faq, idx) => {
-            const isOpen = openIdx === idx;
-            return (
-              <div
-                key={faq.q}
-                className="overflow-hidden rounded-2xl border border-light-line bg-white shadow-sm transition-colors hover:border-brand/40"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenIdx(isOpen ? null : idx)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
+          {loading ? (
+            <div className="rounded-2xl border border-light-line bg-white p-6 text-center text-sm text-fg-dark-muted">
+              Loading FAQs...
+            </div>
+          ) : faqs.length === 0 ? (
+            <div className="rounded-2xl border border-light-line bg-white p-6 text-center text-sm text-fg-dark-muted">
+              No FAQs published yet.
+            </div>
+          ) : (
+            faqs.map((faq, idx) => {
+              const isOpen = openIdx === idx;
+              return (
+                <div
+                  key={faq.id}
+                  className="overflow-hidden rounded-2xl border border-light-line bg-white shadow-sm transition-colors hover:border-brand/40"
                 >
-                  <span className="text-base font-bold text-fg-dark sm:text-lg">{faq.q}</span>
-                  <ChevronDown
-                    className={cn(
-                      "h-5 w-5 shrink-0 text-brand transition-transform duration-200",
-                      isOpen && "rotate-180"
+                  <button
+                    type="button"
+                    onClick={() => setOpenIdx(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
+                  >
+                    <span className="text-base font-bold text-fg-dark sm:text-lg">{faq.question}</span>
+                    <ChevronDown
+                      className={cn(
+                        "h-5 w-5 shrink-0 text-brand transition-transform duration-200",
+                        isOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.22 }}
+                      >
+                        <div className="border-t border-light-line/60 px-6 pb-5 pt-3 text-sm leading-relaxed text-fg-dark-muted sm:text-base">
+                          {faq.answer}
+                        </div>
+                      </motion.div>
                     )}
-                  />
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22 }}
-                    >
-                      <div className="border-t border-light-line/60 px-6 pb-5 pt-3 text-sm leading-relaxed text-fg-dark-muted sm:text-base">
-                        {faq.a}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
+                  </AnimatePresence>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </section>

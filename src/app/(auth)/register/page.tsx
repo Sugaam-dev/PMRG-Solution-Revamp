@@ -3,11 +3,12 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Calendar, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import PhoneInput, { isValidPhoneNumber, type Value as PhoneValue } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { apiFetch, ApiError } from "@/lib/api-client";
 
@@ -27,7 +28,7 @@ function RegisterFormInner() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState<PhoneValue | undefined>("+919876543210");
+  const [phone, setPhone] = useState<PhoneValue | undefined>(undefined);
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -49,7 +50,7 @@ function RegisterFormInner() {
       setError("Please enter a valid email address.");
       return;
     }
-    if (phone && !isValidPhoneNumber(phone)) {
+    if (!phone || !isValidPhoneNumber(phone)) {
       setError("Please enter a valid phone number.");
       return;
     }
@@ -165,27 +166,28 @@ function RegisterFormInner() {
                 <label htmlFor="reg-dob" className="mb-1.5 block text-xs font-semibold text-fg-muted">
                   Date of Birth (18+ required)
                 </label>
-                <div className="relative">
-                  <Calendar className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
-                  <input
-                    id="reg-dob"
-                    type="date"
-                    required
-                    value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="w-full rounded-xl border border-white/15 bg-white/[0.04] py-3 pl-11 pr-3 text-sm text-white focus:border-brand-cyan focus:outline-none"
-                  />
-                </div>
+                <DatePicker
+                  id="reg-dob"
+                  required
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  defaultViewYear={2003}
+                  minYear={1960}
+                  maxYear={new Date().getUTCFullYear() - 18}
+                  showLeftIcon
+                  inputClassName="py-3"
+                />
               </div>
 
               <div>
                 <label htmlFor="reg-phone" className="mb-1.5 block text-xs font-semibold text-fg-muted">
-                  Phone Number
+                  Phone Number *
                 </label>
                 <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white focus-within:border-brand-cyan">
                   <PhoneInput
                     id="reg-phone"
                     defaultCountry="IN"
+                    placeholder="+91 98765 43210"
                     value={phone}
                     onChange={setPhone}
                     className="pmrg-phone-input flex items-center gap-2 bg-transparent text-white"

@@ -14,6 +14,7 @@ import {
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 
 type CohortDTO = {
   id: string;
@@ -423,13 +424,14 @@ export default function AdminSlotsPage() {
             <form onSubmit={handleCreateDay} className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end border-b border-white/10 pb-5">
               <div>
                 <label htmlFor="day-date" className="block text-xs text-fg-muted mb-1">Interview Date</label>
-                <input
+                <DatePicker
                   id="day-date"
-                  type="date"
                   required
                   value={dayDate}
-                  onChange={(e) => setDayDate(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#060C1D] px-3 py-2 text-xs text-white"
+                  onChange={setDayDate}
+                  minYear={2024}
+                  maxYear={2032}
+                  inputClassName="bg-[#060C1D] py-2 text-xs"
                 />
               </div>
               <div>

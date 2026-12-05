@@ -143,23 +143,15 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
     await expect(page.getByText("Candidates must be at least 18 years old")).toBeVisible();
 
     await page.getByLabel("Date of Birth (18+ required)").fill("2002-05-10");
+    await page.getByLabel("Phone Number *").fill("+919876543210");
     await page.getByRole("button", { name: /Register & Verify Email/i }).click();
     await expect(page).toHaveURL(/\/verify-email/);
     await page.waitForTimeout(250);
     await expect(page.getByLabel("Registered Email")).toHaveValue(candEmail);
 
-    // 4. Local simulated email verification
+    // 4. Local simulated email verification (auto-logs in & redirects to dashboard)
     await page.getByLabel("Verification Code / Token").fill("valid-otp");
     await page.getByRole("button", { name: /Verify & Activate Account/i }).click();
-    await expect(page).toHaveURL(/\/login/);
-    await page.waitForTimeout(250);
-    await expect(page.getByText("Email verified! Please sign in with your password.")).toBeVisible();
-
-    // 5. Candidate login & protected dashboard access
-    await page.getByLabel("Email Address").fill(candEmail);
-    await page.getByLabel("Password", { exact: true }).fill("CandPassword!2026");
-    await expect(page.getByLabel("Password", { exact: true })).toHaveValue("CandPassword!2026");
-    await page.getByRole("button", { name: /^Sign In$/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText(candName)).toBeVisible();
 

@@ -18,7 +18,7 @@ type MFAEnrollResponse = {
 function LoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, refreshSession } = useAuth();
+  const { session, hydrated: authHydrated, isAdminOrHR, isAAL2, role, login, refreshSession } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,6 +42,17 @@ function LoginInner() {
       setInfo("Email verified! Please sign in with your password.");
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!authHydrated || !session || mfaStep) return;
+    if (isAdminOrHR) {
+      if (isAAL2) router.replace("/admin");
+    } else if (role === "mentor") {
+      if (isAAL2) router.replace("/interviewer");
+    } else {
+      router.replace("/dashboard");
+    }
+  }, [authHydrated, session, isAdminOrHR, isAAL2, role, mfaStep, router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

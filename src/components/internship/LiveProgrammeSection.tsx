@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertCircle, ArrowRight, Calendar, CheckCircle2, Cpu, Layers, Loader2 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +17,8 @@ export type PublicTrackDTO = {
   description: string;
   tools: string[];
   capstone_example: string;
+  accent_gradient?: string;
+  glow_color?: string;
   display_order: number;
 };
 
@@ -26,6 +29,18 @@ export type PublicCohortDTO = {
   status: string;
   registration_open: boolean;
   duration_months: number;
+  max_seats?: number;
+  reserved_seats?: number;
+  confirmed_seats?: number;
+  available_seats?: number;
+  monthly_fee_paise?: number;
+  ppo_stipend_paise?: number;
+  indicative_ctc_label?: string;
+  installment2_due_month?: number;
+  cutoff_score?: number;
+  min_attendance_bps?: number;
+  weekly_target_hours_min?: number;
+  weekly_target_hours_max?: number;
 };
 
 export type PublicFAQDTO = {
@@ -41,6 +56,8 @@ export type PublicProgrammeDTO = {
   name: string;
   description: string;
   max_tracks_selectable: number | null;
+  admission_fee_paise?: number | null;
+  admission_fee_currency?: string;
   cohorts: PublicCohortDTO[];
   tracks: PublicTrackDTO[];
   faqs: PublicFAQDTO[];
@@ -51,25 +68,38 @@ export type PublicProgrammeResponse = {
   registration_requirements?: Record<string, unknown>;
 };
 
-export function LiveProgrammeSection() {
-  const [data, setData] = useState<PublicProgrammeResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function LiveProgrammeSection({
+  preloaded,
+}: {
+  preloaded?: {
+    data: PublicProgrammeResponse | null;
+    loading: boolean;
+    error: string | null;
+  };
+} = {}) {
+  const [localData, setLocalData] = useState<PublicProgrammeResponse | null>(null);
+  const [localLoading, setLocalLoading] = useState(!preloaded);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (preloaded) return;
     const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
+    setLocalLoading(true);
+    setLocalError(null);
     apiFetch<PublicProgrammeResponse>("/public/programme", { signal: ctrl.signal })
-      .then((res) => setData(res))
+      .then((res) => setLocalData(res))
       .catch((err) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         const msg = err instanceof ApiError ? err.message : "Unable to load live programme details.";
-        setError(msg);
+        setLocalError(msg);
       })
-      .finally(() => setLoading(false));
+      .finally(() => setLocalLoading(false));
     return () => ctrl.abort();
-  }, []);
+  }, [preloaded]);
+
+  const data = preloaded ? preloaded.data : localData;
+  const loading = preloaded ? preloaded.loading : localLoading;
+  const error = preloaded ? preloaded.error : localError;
 
   const programmes = data?.programmes || [];
   const hasOpenRegistration = programmes.some((p) =>
@@ -200,29 +230,70 @@ export function LiveProgrammeSection() {
                     )}
                   </div>
 
-                  {/* Live Tracks */}
+                  {/* Tracks (DB-driven 3D cards) */}
                   {prog.tracks && prog.tracks.length > 0 && (
-                    <div className="mt-6">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-fg-subtle">
-                        Available Tracks ({prog.tracks.length})
-                      </p>
-                      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                        {prog.tracks.map((track) => (
-                          <Tilt3DCard key={track.id} className="flex flex-col justify-between">
+                    <div id="tracks" className="mt-7 border-t border-white/10 pt-6">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-brand-cyan">
+                          Available Tracks ({prog.tracks.length})
+                        </p>
+                        <p className="text-xs text-fg-muted">
+                          Select up to {prog.max_tracks_selectable ?? 1} specialization{(prog.max_tracks_selectable ?? 1) > 1 ? "s" : ""} during registration.
+                        </p>
+                      </div>
+                      <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                        {prog.tracks.map((track, idx) => (
+                          <Tilt3DCard
+                            key={track.id}
+                            glowColor={track.glow_color || "rgba(56, 189, 248, 0.35)"}
+                            className="flex flex-col justify-between"
+                          >
                             <div>
                               <div className="flex items-center justify-between">
-                                <span className="rounded-full border border-brand-cyan/30 bg-brand/20 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-brand-cyan">
-                                  {track.badge || track.short_title}
+                                <span className="rounded-full border border-brand-cyan/30 bg-brand/20 px-3 py-1 font-mono text-[11px] font-semibold text-brand-cyan">
+                                  {track.badge || `Track ${String(idx + 1).padStart(2, "0")}`}
                                 </span>
-                                <Cpu className="h-4 w-4 text-brand-light/70" />
+                                <Cpu className="h-5 w-5 text-brand-light/70" />
                               </div>
-                              <h4 className="mt-3 text-base font-bold text-white">{track.title}</h4>
+
+                              <h4 className="mt-4 text-lg font-bold text-white">{track.title}</h4>
                               {track.tagline && (
-                                <p className="mt-1 text-xs font-medium text-brand-cyan">{track.tagline}</p>
+                                <p className="mt-1 text-xs font-medium text-brand-light">{track.tagline}</p>
                               )}
                               {track.description && (
-                                <p className="mt-2 text-xs leading-relaxed text-fg-muted">{track.description}</p>
+                                <p className="mt-2.5 text-xs leading-relaxed text-fg-muted">{track.description}</p>
                               )}
+
+                              {track.tools && track.tools.length > 0 && (
+                                <div className="mt-4 flex flex-wrap gap-1.5">
+                                  {track.tools.map((tool) => (
+                                    <span
+                                      key={tool}
+                                      className="rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-fg-muted"
+                                    >
+                                      {tool}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="mt-5 border-t border-white/10 pt-3.5">
+                              {track.capstone_example && (
+                                <>
+                                  <p className="font-mono text-[10px] uppercase tracking-wider text-fg-subtle">
+                                    Sample Capstone
+                                  </p>
+                                  <p className="mt-1 text-xs font-medium text-white/90">{track.capstone_example}</p>
+                                </>
+                              )}
+                              <Link
+                                href={`/register?track=${track.slug}`}
+                                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-cyan transition-all hover:gap-2.5"
+                              >
+                                Select {track.short_title}
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
                             </div>
                           </Tilt3DCard>
                         ))}

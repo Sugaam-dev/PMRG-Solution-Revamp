@@ -13,11 +13,13 @@ import {
   Loader2,
   Send,
   UserCheck,
+  X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { money, paymentLabels, type PaymentView } from "@/lib/payments";
 import type { PublicProgrammeDTO, PublicProgrammeResponse } from "@/components/internship/LiveProgrammeSection";
+import { CandidateSlotPicker, type CandidateSlotItem } from "@/components/internship/CandidateSlotPicker";
 
 type ApplicationTrackDTO = {
   id: string;
@@ -129,6 +131,7 @@ export default function DashboardPage() {
   const [payments, setPayments] = useState<PaymentView[] | null>(null);
   const [availableSlots, setAvailableSlots] = useState<PublicSlotDTO[]>([]);
   const [bookingBusyId, setBookingBusyId] = useState("");
+  const [dismissedGuide, setDismissedGuide] = useState(false);
   const [programmes, setProgrammes] = useState<PublicProgrammeDTO[]>([]);
   const [selectedProgrammeId, setSelectedProgrammeId] = useState("");
   const [selectedCohortId, setSelectedCohortId] = useState("");
@@ -199,6 +202,7 @@ export default function DashboardPage() {
 
   const cleanResume = (reg?.documents || []).find((d) => d.upload_status === "uploaded" && d.scan_status === "clean");
   const latestDoc = (reg?.documents || [])[0] || null;
+  const needsOnboardingGuide = !dismissedGuide && Boolean(reg) && (!reg?.profile || !cleanResume || !isSubmitted);
 
   function toggleTrack(trackId: string) {
     if (isSubmitted) return;
@@ -295,6 +299,135 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {(error || success) && (
+        <div className="fixed bottom-4 left-4 right-4 z-50 sm:left-auto sm:right-5 sm:w-full sm:max-w-sm">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-rose-500/50 bg-[#1A0E18]/95 px-4 py-3 text-xs font-medium text-rose-200 shadow-2xl backdrop-blur-md"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span className="flex-1">{error}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setError("")}
+                className="text-rose-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/50 bg-[#0A1F1C]/95 px-4 py-3 text-xs font-medium text-emerald-200 shadow-2xl backdrop-blur-md">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="flex-1">{success}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setSuccess("")}
+                className="text-emerald-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {needsOnboardingGuide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Complete your onboarding steps"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-brand-cyan/35 bg-gradient-to-b from-[#0F1E42] via-[#0A142E] to-[#060D20] p-6 text-white shadow-[0_24px_60px_rgba(2,6,23,0.95)]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
+                  Action Required · Next Steps
+                </span>
+                <h2 className="mt-1 text-xl font-bold text-white">
+                  Complete your profile to unlock interview booking
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close onboarding popup"
+                onClick={() => setDismissedGuide(true)}
+                className="rounded-lg p-1.5 text-fg-muted hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${reg?.profile && cleanResume ? "text-emerald-400" : "text-amber-400"}`} />
+                  <div>
+                    <p className="font-semibold text-white">1. Profile &amp; Resume Upload</p>
+                    <p className="mt-0.5 text-fg-muted">
+                      {!reg?.profile
+                        ? "Add your college, degree, graduation year, and city."
+                        : !cleanResume
+                        ? "Upload your PDF resume (antivirus scanned)."
+                        : "Profile and resume are complete."}
+                    </p>
+                  </div>
+                </div>
+                {(!reg?.profile || !cleanResume) && (
+                  <Link
+                    href="/profile"
+                    onClick={() => setDismissedGuide(true)}
+                    className="shrink-0 rounded-lg bg-brand/25 px-3 py-1.5 font-semibold text-brand-cyan hover:bg-brand/40"
+                  >
+                    Go to Profile
+                  </Link>
+                )}
+              </div>
+
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${isSubmitted ? "text-emerald-400" : "text-amber-400"}`} />
+                  <div>
+                    <p className="font-semibold text-white">2. Select Track(s) &amp; Save Draft</p>
+                    <p className="mt-0.5 text-fg-muted">
+                      {currentApp
+                        ? "Track draft saved."
+                        : "Choose your cohort and specialization track(s) on this dashboard, then save draft."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-brand-cyan" />
+                <div>
+                  <p className="font-semibold text-white">3. Book Interaction Slot &amp; Submit Application</p>
+                  <p className="mt-0.5 text-fg-muted">
+                    Pick your 1-hour interaction time slot, then click Submit Application.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setDismissedGuide(true)}>
+                Continue to Dashboard
+              </Button>
+              {(!reg?.profile || !cleanResume) && (
+                <Link href="/profile" onClick={() => setDismissedGuide(true)}>
+                  <Button type="button" size="sm">
+                    Complete Profile &amp; Resume <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
         <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
           Candidate Registration Dashboard
@@ -307,19 +440,6 @@ export default function DashboardPage() {
           <strong className="text-white">{reg?.candidate.email}</strong>
         </p>
       </div>
-
-      {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-          <span>{success}</span>
-        </div>
-      )}
 
       {/* Checklist Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -493,15 +613,23 @@ export default function DashboardPage() {
                 <Button type="button" variant="secondary" onClick={handleUpdateDraft} disabled={busy}>
                   Update Draft Tracks
                 </Button>
-                <Button type="button" onClick={handleSubmitApplication} disabled={busy || !cleanResume}>
+                <Button
+                  type="button"
+                  onClick={handleSubmitApplication}
+                  disabled={busy || !cleanResume || !interviewStatus?.active_booking}
+                >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   Submit Application
                 </Button>
-                {!cleanResume && (
+                {!cleanResume ? (
                   <span className="text-xs text-amber-300">
                     A scanned-clean resume is required before submission.
                   </span>
-                )}
+                ) : !interviewStatus?.active_booking ? (
+                  <span className="text-xs text-amber-300">
+                    Please select your interaction time slot below before submitting.
+                  </span>
+                ) : null}
               </>
             )}
           </div>
@@ -523,7 +651,7 @@ export default function DashboardPage() {
 
         {!interviewStatus?.eligible_for_booking ? (
           <p className="text-xs text-fg-muted">
-            Submit your application above to unlock interview slot booking. Draft applications and unsubmitted registrations cannot book interview slots.
+            Select your tracks and click &ldquo;Create Draft Application&rdquo; above to unlock interaction slot booking.
           </p>
         ) : interviewStatus.active_booking ? (
           <div className="rounded-xl border border-brand-cyan/35 bg-[#060C1D] p-4 space-y-2 text-xs">
@@ -563,49 +691,26 @@ export default function DashboardPage() {
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <p className="text-xs text-fg-muted">
-              Select one available interview slot below. Slots are 1:1 and confirmed immediately upon booking.
-            </p>
-            {availableSlots.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#060C1D] p-4 text-xs text-fg-muted">
-                No open interview slots are currently available for your cohort. Please check back later or wait for an administrator to assign a slot.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {availableSlots.map((slot) => (
-                  <div key={slot.id} className="rounded-xl border border-white/15 bg-[#060C1D] p-4 space-y-2 text-xs">
-                    <div className="font-semibold text-white">{slot.day_label}</div>
-                    <div className="text-fg-muted">{new Date(slot.starts_at).toLocaleString()}</div>
-                    <div className="font-mono text-[11px] text-brand-cyan">{slot.duration_minutes} minutes · 1:1 Online</div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={bookingBusyId === slot.id}
-                      onClick={async () => {
-                        if (bookingBusyId) return;
-                        setError("");
-                        setSuccess("");
-                        setBookingBusyId(slot.id);
-                        try {
-                          await apiFetch("/student/slots/book", { method: "POST", body: { slot_id: slot.id } });
-                          setSuccess("Interview slot booked and confirmed.");
-                          await loadData();
-                        } catch (err) {
-                          setError(err instanceof ApiError ? err.message : "Unable to book slot. Refreshing availability...");
-                          await loadData();
-                        } finally {
-                          setBookingBusyId("");
-                        }
-                      }}
-                    >
-                      {bookingBusyId === slot.id ? "Booking..." : "Book Interview Slot"}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <CandidateSlotPicker
+            slots={availableSlots}
+            bookingBusyId={bookingBusyId}
+            onBookSlot={async (slotId) => {
+              if (bookingBusyId) return;
+              setError("");
+              setSuccess("");
+              setBookingBusyId(slotId);
+              try {
+                await apiFetch("/student/slots/book", { method: "POST", body: { slot_id: slotId } });
+                setSuccess("Interview slot booked and confirmed.");
+                await loadData();
+              } catch (err) {
+                setError(err instanceof ApiError ? err.message : "Unable to book slot. Refreshing availability...");
+                await loadData();
+              } finally {
+                setBookingBusyId("");
+              }
+            }}
+          />
         )}
 
         {interviewStatus?.selection_decision && (

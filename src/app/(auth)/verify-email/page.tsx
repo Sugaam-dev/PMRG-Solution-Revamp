@@ -7,11 +7,14 @@ import { CheckCircle2, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-reac
 import { Button } from "@/components/ui/Button";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 
 function VerifyEmailInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
+  const { refreshSession } = useAuth();
+  const lockedEmail = (searchParams.get("email") || "").trim();
+  const [email, setEmail] = useState(lockedEmail);
   const [token, setToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -47,8 +50,9 @@ function VerifyEmailInner() {
           type: "signup",
         },
       });
+      await refreshSession();
       setVerified(true);
-      setTimeout(() => router.push(`/login?verified=1&email=${encodeURIComponent(email.trim().toLowerCase())}`), 700);
+      setTimeout(() => router.push("/dashboard"), 500);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Email verification failed.");
     } finally {
@@ -93,7 +97,7 @@ function VerifyEmailInner() {
             <div className="mt-8 flex flex-col items-center py-6 text-center">
               <CheckCircle2 className="h-12 w-12 text-emerald-400" />
               <p className="mt-3 text-lg font-bold text-white">Email Verified!</p>
-              <p className="text-sm text-fg-muted">Redirecting you to Sign In...</p>
+              <p className="text-sm text-fg-muted">Redirecting you to your Dashboard...</p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
@@ -118,10 +122,17 @@ function VerifyEmailInner() {
                     id="verify-email"
                     type="email"
                     required
+                    readOnly={Boolean(lockedEmail)}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      if (!lockedEmail) setEmail(e.target.value);
+                    }}
                     placeholder="you@college.edu.in"
-                    className="w-full rounded-xl border border-white/15 bg-white/[0.04] py-3 pl-11 pr-4 text-sm text-white placeholder:text-fg-subtle focus:border-brand-cyan focus:outline-none"
+                    className={`w-full rounded-xl border border-white/15 py-3 pl-11 pr-4 text-sm placeholder:text-fg-subtle focus:outline-none ${
+                      lockedEmail
+                        ? "cursor-not-allowed bg-white/[0.02] text-fg-muted"
+                        : "bg-white/[0.04] text-white focus:border-brand-cyan"
+                    }`}
                   />
                 </div>
               </div>

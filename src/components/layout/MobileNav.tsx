@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { X, Search, ChevronDown } from "lucide-react";
+import { X, Search, ChevronDown, LayoutDashboard } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { NAV_ITEMS, COMPANY } from "@/lib/constants";
+import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { FacebookBrandIcon, InstagramBrandIcon, LinkedInBrandIcon, WhatsAppBrandIcon } from "./SocialBrandIcons";
@@ -29,6 +30,9 @@ function WhatsAppIcon({ className }: { className?: string }) {
 
 export default function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { session, isAdminOrHR, role } = useAuth();
+  const portalHref = isAdminOrHR ? "/admin" : role === "mentor" ? "/interviewer" : "/dashboard";
+  const portalLabel = isAdminOrHR ? "Go to Admin Portal" : role === "mentor" ? "Go to Interviewer" : "Go to Dashboard";
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
@@ -195,6 +199,19 @@ export default function MobileNav({ open, onClose }: { open: boolean; onClose: (
                 </motion.div>
               ))}
             </motion.nav>
+
+            {session && (
+              <div className="mt-4">
+                <Link
+                  href={portalHref}
+                  onClick={onClose}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  {portalLabel}
+                </Link>
+              </div>
+            )}
 
             {/* Social icons row — replaces "Get Started" button */}
             <motion.div

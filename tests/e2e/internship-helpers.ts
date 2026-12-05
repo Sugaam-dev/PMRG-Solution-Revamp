@@ -33,6 +33,7 @@ export async function registerVerifyAndSubmitCandidate(
   await page.getByLabel("Full Name").fill(fullName);
   await page.getByLabel("Personal Email Address").fill(email);
   await page.getByLabel("Date of Birth (18+ required)").fill("2001-06-15");
+  await page.getByLabel("Phone Number *").fill("+919876543210");
   await page.getByLabel("Password (minimum 8 characters)").fill("CandPass!2026");
   await page.getByRole("checkbox", { name: /Programme Terms/i }).check();
   await page.getByRole("checkbox", { name: /Privacy Policy/i }).check();
@@ -45,10 +46,6 @@ export async function registerVerifyAndSubmitCandidate(
   await otpInput.fill("valid-otp");
   await expect(otpInput).toHaveValue("valid-otp");
   await page.getByRole("button", { name: /Verify & Activate Account/i }).click();
-  await expect(page).toHaveURL(/\/login/);
-  await page.waitForLoadState("networkidle");
-
-  await loginViaUI(page, email, "CandPass!2026");
   await expect(page).toHaveURL(/\/dashboard/);
 
   // Complete profile + upload clean PDF

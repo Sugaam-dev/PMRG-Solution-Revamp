@@ -3,10 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import { Award, Briefcase, Code2, IndianRupee, Layers, Sparkles } from "lucide-react";
+import type { PublicCohortDTO } from "@/components/internship/LiveProgrammeSection";
 
-export function Orbit3DShowcase() {
+function formatINR(rupees: number): string {
+  return `₹${rupees.toLocaleString("en-IN")}`;
+}
+
+export function Orbit3DShowcase({ cohort }: { cohort?: PublicCohortDTO | null }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [enable3D, setEnable3D] = useState(false);
+
+  const monthlyFee = cohort?.monthly_fee_paise !== undefined ? Math.round(cohort.monthly_fee_paise / 100) : null;
+  const stipendMonthly = cohort?.ppo_stipend_paise !== undefined ? Math.round(cohort.ppo_stipend_paise / 100) : null;
+  const ctcLabel = cohort?.indicative_ctc_label || "—";
 
   const rotateX = useSpring(useMotionValue(0), { stiffness: 180, damping: 22 });
   const rotateY = useSpring(useMotionValue(0), { stiffness: 180, damping: 22 });
@@ -16,8 +25,8 @@ export function Orbit3DShowcase() {
     const update = () => {
       const active = mq.matches;
       setEnable3D(active);
-      rotateX.set(active ? 6 : 0);
-      rotateY.set(active ? -10 : 0);
+      rotateX.set(0);
+      rotateY.set(0);
     };
     update();
     mq.addEventListener("change", update);
@@ -29,14 +38,14 @@ export function Orbit3DShowcase() {
     const rect = containerRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
-    rotateX.set(-py * 16 + 4);
-    rotateY.set(px * 18 - 6);
+    rotateX.set(-py * 14);
+    rotateY.set(px * 16);
   }
 
   function handleLeave() {
     if (!enable3D) return;
-    rotateX.set(6);
-    rotateY.set(-10);
+    rotateX.set(0);
+    rotateY.set(0);
   }
 
   return (
@@ -108,7 +117,7 @@ export function Orbit3DShowcase() {
                 </div>
               </div>
               <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-xs text-white">
-                ₹4,000/mo
+                {monthlyFee !== null ? `${formatINR(monthlyFee)}/mo` : "—"}
               </span>
             </div>
           </motion.div>
@@ -134,7 +143,7 @@ export function Orbit3DShowcase() {
                 </div>
               </div>
               <span className="shrink-0 rounded-lg bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                +₹12,000/mo
+                {stipendMonthly !== null ? `+${formatINR(stipendMonthly)}/mo` : "—"}
               </span>
             </div>
           </motion.div>
@@ -160,7 +169,7 @@ export function Orbit3DShowcase() {
                 </div>
               </div>
               <span className="shrink-0 rounded-lg bg-indigo-500/20 border border-indigo-400/30 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-200">
-                ₹3–4 LPA
+                {ctcLabel}
               </span>
             </div>
           </motion.div>

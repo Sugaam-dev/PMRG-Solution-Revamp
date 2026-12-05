@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, Lock, Plus, Save } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Lock, Plus, Save, X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/Button";
 import { ProgrammePaymentFee } from "@/components/internship/ProgrammePaymentFee";
+import { AdminTracksAndFAQs, type AdminTrackItem } from "@/components/internship/AdminTracksAndFAQs";
 
 type ProgrammeDTO = {
   id: string;
@@ -26,18 +27,15 @@ type CohortDTO = {
   max_seats: number;
   reserved_seats: number;
   confirmed_seats: number;
+  duration_months?: number;
+  monthly_fee_paise?: number;
+  ppo_stipend_paise?: number;
+  indicative_ctc_label?: string;
   slot_duration_minutes?: number;
   reservation_duration_hours?: { Int32?: number; Valid?: boolean } | number | null;
 };
 
-type TrackDTO = {
-  id: string;
-  programme_id: string;
-  slug: string;
-  title: string;
-  short_title: string;
-  is_active: boolean;
-};
+type TrackDTO = AdminTrackItem;
 
 export default function AdminSettingsPage() {
   const { isAdmin } = useAuth();
@@ -54,6 +52,30 @@ export default function AdminSettingsPage() {
   const [newProgName, setNewProgName] = useState("");
   const [newProgMaxTracks, setNewProgMaxTracks] = useState("2");
 
+  // Edit programme inline
+  const [editingProgId, setEditingProgId] = useState<string | null>(null);
+  const [editProgName, setEditProgName] = useState("");
+  const [editProgDesc, setEditProgDesc] = useState("");
+  const [editProgActive, setEditProgActive] = useState(true);
+
+  // Create cohort form
+  const [newCohProgId, setNewCohProgId] = useState("");
+  const [newCohCode, setNewCohCode] = useState("");
+  const [newCohName, setNewCohName] = useState("");
+  const [newCohSeats, setNewCohSeats] = useState("60");
+  const [newCohMonths, setNewCohMonths] = useState("6");
+  const [newCohMonthlyFee, setNewCohMonthlyFee] = useState("4000");
+  const [newCohStipend, setNewCohStipend] = useState("12000");
+  const [newCohCtc, setNewCohCtc] = useState("₹3–4 LPA");
+
+  // Edit cohort inline
+  const [editingCohortId, setEditingCohortId] = useState<string | null>(null);
+  const [editCohSeats, setEditCohSeats] = useState("");
+  const [editCohMonths, setEditCohMonths] = useState("");
+  const [editCohFee, setEditCohFee] = useState("");
+  const [editCohStipend, setEditCohStipend] = useState("");
+  const [editCohCtc, setEditCohCtc] = useState("");
+
   const loadConfig = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -64,6 +86,9 @@ export default function AdminSettingsPage() {
       ]);
       const programmes = pRes.programmes ?? [];
       setProgrammes(programmes);
+      if (programmes[0]?.id) {
+        setNewCohProgId((prev) => prev || programmes[0].id);
+      }
       setCohorts(cRes.cohorts ?? []);
       const trackResults = await Promise.allSettled(programmes.map((programme) =>
         apiFetch<{ tracks: TrackDTO[] }>(`/admin/tracks?programme_id=${programme.id}`),
@@ -145,6 +170,30 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleSaveProgrammeEdit(prog: ProgrammeDTO) {
+    if (busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/programmes/${prog.id}`, {
+        method: "PATCH",
+        body: {
+          name: editProgName.trim(),
+          description: editProgDesc.trim(),
+          is_active: editProgActive,
+        },
+      });
+      setEditingProgId(null);
+      setSuccess(`Updated programme ${editProgName.trim()}.`);
+      await loadConfig();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update programme.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleToggleCohortRegistration(coh: CohortDTO) {
     if (busy) return;
     setError("");
@@ -193,6 +242,65 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function handleCreateCohort(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !newCohProgId) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      await apiFetch("/admin/cohorts", {
+        method: "POST",
+        body: {
+          programme_id: newCohProgId,
+          code: newCohCode.trim().toLowerCase(),
+          name: newCohName.trim(),
+          status: "open",
+          registration_open: true,
+          max_seats: Number(newCohSeats) || 60,
+          duration_months: Number(newCohMonths) || 6,
+          monthly_fee_paise: Math.round((Number(newCohMonthlyFee) || 0) * 100),
+          ppo_stipend_paise: Math.round((Number(newCohStipend) || 0) * 100),
+          indicative_ctc_label: newCohCtc.trim(),
+        },
+      });
+      setNewCohCode("");
+      setNewCohName("");
+      setSuccess("Cohort created.");
+      await loadConfig();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create cohort.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveCohortDetails(coh: CohortDTO) {
+    if (busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/cohorts/${coh.id}`, {
+        method: "PATCH",
+        body: {
+          max_seats: Number(editCohSeats) || coh.max_seats,
+          duration_months: Number(editCohMonths) || coh.duration_months || 6,
+          monthly_fee_paise: Math.round((Number(editCohFee) || 0) * 100),
+          ppo_stipend_paise: Math.round((Number(editCohStipend) || 0) * 100),
+          indicative_ctc_label: editCohCtc.trim(),
+        },
+      });
+      setEditingCohortId(null);
+      setSuccess(`Updated details for ${coh.name}.`);
+      await loadConfig();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update cohort details.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center gap-3 rounded-2xl border border-line bg-[#0A132A] p-8 text-sm text-fg-muted">
@@ -204,6 +312,41 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="space-y-6">
+      {(error || success) && (
+        <div className="fixed bottom-4 left-4 right-4 z-50 sm:left-auto sm:right-5 sm:w-full sm:max-w-sm">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-rose-500/50 bg-[#1A0E18]/95 px-4 py-3 text-xs font-medium text-rose-200 shadow-2xl backdrop-blur-md"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span className="flex-1">{error}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setError("")}
+                className="text-rose-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/50 bg-[#0A1F1C]/95 px-4 py-3 text-xs font-medium text-emerald-200 shadow-2xl backdrop-blur-md">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="flex-1">{success}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setSuccess("")}
+                className="text-emerald-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
         <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
           Admin Only · Programme Configuration
@@ -214,47 +357,72 @@ export default function AdminSettingsPage() {
         </p>
       </div>
 
-      {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-          <AlertTriangle className="h-4 w-4 shrink-0" /> {error}
-        </div>
-      )}
-      {success && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0" /> {success}
-        </div>
-      )}
-
       {/* Programmes */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-4">
         <h2 className="text-lg font-bold text-white">Programmes ({programmes.length})</h2>
         <div className="space-y-3">
-          {programmes.map((p) => (
-            <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs">
-              <div>
-                <p className="font-bold text-white">{p.name}</p>
-                <p className="font-mono text-fg-muted">{p.code} · max_tracks_selectable={p.max_tracks_selectable ?? "unset"}</p>
+          {programmes.map((p) => {
+            const isEditingProg = editingProgId === p.id;
+            return (
+              <div key={p.id} className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-white">{p.name}</p>
+                    <p className="font-mono text-fg-muted">
+                      {p.code} · {p.is_active ? "active" : "inactive"} · max_tracks_selectable={p.max_tracks_selectable ?? "unset"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[1, 2, 3].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleUpdateMaxTracks(p, n)}
+                        className={`rounded-lg border px-2.5 py-1 font-mono ${
+                          p.max_tracks_selectable === n
+                            ? "border-brand-cyan bg-brand/25 text-white"
+                            : "border-white/15 text-fg-muted hover:text-white"
+                        }`}
+                      >
+                        Max {n}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditingProgId(isEditingProg ? null : p.id);
+                        setEditProgName(p.name);
+                        setEditProgDesc(p.description || "");
+                        setEditProgActive(p.is_active);
+                      }}
+                      className="rounded-lg border border-white/15 px-2.5 py-1 font-mono text-fg-muted hover:text-white"
+                    >
+                      {isEditingProg ? "Cancel" : "Edit"}
+                    </button>
+                  </div>
+                  <ProgrammePaymentFee programme={p.id} name={p.name} />
+                </div>
+
+                {isEditingProg && (
+                  <div className="grid grid-cols-1 gap-2 border-t border-white/10 pt-3 sm:grid-cols-4">
+                    <input type="text" value={editProgName} onChange={(e) => setEditProgName(e.target.value)} placeholder="Programme Name" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <input type="text" value={editProgDesc} onChange={(e) => setEditProgDesc(e.target.value)} placeholder="Description" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white sm:col-span-2" />
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+                        <input type="checkbox" checked={editProgActive} onChange={(e) => setEditProgActive(e.target.checked)} />
+                        Active
+                      </label>
+                      <Button type="button" size="sm" disabled={busy} onClick={() => void handleSaveProgrammeEdit(p)}>
+                        <Save className="h-3.5 w-3.5" /> Save
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-2">
-                {[1, 2, 3].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleUpdateMaxTracks(p, n)}
-                    className={`rounded-lg border px-2.5 py-1 font-mono ${
-                      p.max_tracks_selectable === n
-                        ? "border-brand-cyan bg-brand/25 text-white"
-                        : "border-white/15 text-fg-muted hover:text-white"
-                    }`}
-                  >
-                    Max {n}
-                  </button>
-                ))}
-              </div>
-              <ProgrammePaymentFee programme={p.id} name={p.name} />
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <form onSubmit={handleCreateProgramme} className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-4">
@@ -301,53 +469,100 @@ export default function AdminSettingsPage() {
                 : c.reservation_duration_hours?.Valid
                 ? c.reservation_duration_hours.Int32
                 : null;
+            const isEditing = editingCohortId === c.id;
             return (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs">
-                <div>
-                  <p className="font-bold text-white">{c.name}</p>
-                  <p className="font-mono text-fg-muted">
-                    {c.code} · status={c.status} · seats={c.max_seats} (reserved={c.reserved_seats}, confirmed={c.confirmed_seats}) · slot_duration={c.slot_duration_minutes ?? 30}m · reservation_hours={resHours ?? "unset"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {[15, 30, 45, 60].map((m) => (
+              <div key={c.id} className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-white">{c.name}</p>
+                    <p className="font-mono text-fg-muted">
+                      {c.code} · status={c.status} · seats={c.max_seats} (reserved={c.reserved_seats}, confirmed={c.confirmed_seats}) · {c.duration_months ?? 6}m · fee=₹{Math.round((c.monthly_fee_paise ?? 0) / 100)}/mo · stipend=₹{Math.round((c.ppo_stipend_paise ?? 0) / 100)}/mo · ctc={c.indicative_ctc_label || "—"} · slot={c.slot_duration_minutes ?? 30}m · res={resHours ?? "unset"}h
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[15, 30, 45, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleUpdateCohortInterviewConfig(c, m, resHours ? String(resHours) : "")}
+                        className={`rounded-lg border px-2 py-1 font-mono ${
+                          (c.slot_duration_minutes ?? 30) === m
+                            ? "border-brand-cyan bg-brand/25 text-white"
+                            : "border-white/15 text-fg-muted hover:text-white"
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
                     <button
-                      key={m}
                       type="button"
                       disabled={busy}
-                      onClick={() => handleUpdateCohortInterviewConfig(c, m, resHours ? String(resHours) : "")}
-                      className={`rounded-lg border px-2 py-1 font-mono ${
-                        (c.slot_duration_minutes ?? 30) === m
-                          ? "border-brand-cyan bg-brand/25 text-white"
-                          : "border-white/15 text-fg-muted hover:text-white"
-                      }`}
+                      onClick={() => {
+                        setEditingCohortId(isEditing ? null : c.id);
+                        setEditCohSeats(String(c.max_seats));
+                        setEditCohMonths(String(c.duration_months ?? 6));
+                        setEditCohFee(String(Math.round((c.monthly_fee_paise ?? 0) / 100)));
+                        setEditCohStipend(String(Math.round((c.ppo_stipend_paise ?? 0) / 100)));
+                        setEditCohCtc(c.indicative_ctc_label ?? "");
+                      }}
+                      className="rounded-lg border border-white/15 px-2.5 py-1 font-mono text-fg-muted hover:text-white"
                     >
-                      {m}m
+                      {isEditing ? "Cancel" : "Edit Details"}
                     </button>
-                  ))}
-                  <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => handleToggleCohortRegistration(c)}>
-                    <Save className="h-3.5 w-3.5" />
-                    {c.registration_open ? "Close Registration" : "Open Registration"}
-                  </Button>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => handleToggleCohortRegistration(c)}>
+                      <Save className="h-3.5 w-3.5" />
+                      {c.registration_open ? "Close Registration" : "Open Registration"}
+                    </Button>
+                  </div>
                 </div>
+
+                {isEditing && (
+                  <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 sm:grid-cols-6">
+                    <input type="number" min={1} value={editCohSeats} onChange={(e) => setEditCohSeats(e.target.value)} placeholder="Max seats" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <input type="number" min={1} max={24} value={editCohMonths} onChange={(e) => setEditCohMonths(e.target.value)} placeholder="Months" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <input type="number" min={0} value={editCohFee} onChange={(e) => setEditCohFee(e.target.value)} placeholder="Fee ₹/mo" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <input type="number" min={0} value={editCohStipend} onChange={(e) => setEditCohStipend(e.target.value)} placeholder="Stipend ₹/mo" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <input type="text" value={editCohCtc} onChange={(e) => setEditCohCtc(e.target.value)} placeholder="CTC label" className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white" />
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void handleSaveCohortDetails(c)}>
+                      <Save className="h-3.5 w-3.5" /> Save
+                    </Button>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
+
+        <form onSubmit={handleCreateCohort} className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-4">
+          <select value={newCohProgId} onChange={(e) => setNewCohProgId(e.target.value)} className="rounded-xl border border-white/15 bg-[#0F172A] px-3 py-2 text-xs text-white">
+            {programmes.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <input type="text" required placeholder="code (e.g. cohort-2026-02)" value={newCohCode} onChange={(e) => setNewCohCode(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+          <input type="text" required placeholder="Cohort Name" value={newCohName} onChange={(e) => setNewCohName(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white sm:col-span-2" />
+          <input type="number" min={1} placeholder="Max Seats" value={newCohSeats} onChange={(e) => setNewCohSeats(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+          <input type="number" min={1} max={24} placeholder="Months" value={newCohMonths} onChange={(e) => setNewCohMonths(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+          <input type="number" min={0} placeholder="Monthly Fee ₹" value={newCohMonthlyFee} onChange={(e) => setNewCohMonthlyFee(e.target.value)} className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+          <div className="flex gap-2">
+            <input type="number" min={0} placeholder="Stipend ₹" value={newCohStipend} onChange={(e) => setNewCohStipend(e.target.value)} className="w-28 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            <input type="text" placeholder="CTC" value={newCohCtc} onChange={(e) => setNewCohCtc(e.target.value)} className="w-24 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-white" />
+            <Button type="submit" size="sm" disabled={busy}>
+              <Plus className="h-3.5 w-3.5" /> Add
+            </Button>
+          </div>
+        </form>
       </div>
 
-      {/* Tracks */}
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-3">
-        <h2 className="text-lg font-bold text-white">Configured Tracks ({tracks.length})</h2>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {tracks.map((t) => (
-            <div key={t.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs">
-              <p className="font-bold text-white">{t.title}</p>
-              <p className="font-mono text-[11px] text-brand-cyan">{t.slug} · {t.is_active ? "active" : "inactive"}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <AdminTracksAndFAQs
+        programmes={programmes}
+        cohorts={cohorts}
+        tracks={tracks}
+        onRefresh={loadConfig}
+        onError={setError}
+        onSuccess={setSuccess}
+      />
     </div>
   );
 }

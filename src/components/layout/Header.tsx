@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
-import { ChevronDown, Menu } from "lucide-react";
+import { ChevronDown, LayoutDashboard, Menu } from "lucide-react";
 import { motion } from "framer-motion";
 import { NAV_ITEMS, COMPANY } from "@/lib/constants";
+import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { MegaMenu } from "./MegaMenu";
@@ -18,6 +19,9 @@ const MotionLink = motion(Link);
 
 export default function Header() {
   const pathname = usePathname();
+  const { session, isAdminOrHR, role } = useAuth();
+  const portalHref = isAdminOrHR ? "/admin" : role === "mentor" ? "/interviewer" : "/dashboard";
+  const portalLabel = isAdminOrHR ? "Admin Portal" : role === "mentor" ? "Interviewer" : "Dashboard";
   const [scrollProgress, setScrollProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -150,6 +154,16 @@ export default function Header() {
 
           <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-1.5 lgx:gap-2 xl:gap-2.5">
             <NavSearch isOverLight />
+
+            {session && (
+              <Link
+                href={portalHref}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-dark"
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" />
+                <span>{portalLabel}</span>
+              </Link>
+            )}
 
             {/* Social Icons */}
             <div className="hidden items-center gap-1 lg:flex lg:gap-1 lgx:gap-1 xl:gap-1.5">

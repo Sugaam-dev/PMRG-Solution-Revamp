@@ -10,9 +10,13 @@ import {
   Save,
   ShieldAlert,
   Upload,
+  X,
 } from "lucide-react";
 import { apiFetch, ApiError, uploadRawFile } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
+import PhoneInput, { isValidPhoneNumber, type Value as PhoneValue } from "react-phone-number-input";
+import "react-phone-number-input/style.css";
 
 type StoredFileMeta = {
   file_id?: string;
@@ -38,6 +42,12 @@ type ProfileResponse = {
 };
 
 type RegistrationResponse = {
+  candidate?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    date_of_birth?: string;
+  };
   documents?: Array<{
     id: string;
     original_filename: string;
@@ -71,6 +81,11 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [internCode, setInternCode] = useState("");
+  const [regAccount, setRegAccount] = useState<{ name: string; email: string }>({
+    name: "",
+    email: "",
+  });
+  const [phone, setPhone] = useState<PhoneValue | undefined>(undefined);
 
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [college, setCollege] = useState("");
@@ -90,10 +105,20 @@ export default function ProfilePage() {
         apiFetch<ProfileResponse>("/student/profile"),
         apiFetch<RegistrationResponse>("/student/registration"),
       ]);
+      if (regRes.status === "fulfilled" && regRes.value.candidate) {
+        setRegAccount({
+          name: regRes.value.candidate.name || "",
+          email: regRes.value.candidate.email || "",
+        });
+        if (regRes.value.candidate.phone) {
+          setPhone(regRes.value.candidate.phone as PhoneValue);
+        }
+      }
       if (profRes.status === "fulfilled") {
         const p = profRes.value;
         setInternCode(p.intern_code || "");
-        setDateOfBirth(p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : "");
+        const regDob = regRes.status === "fulfilled" ? regRes.value.candidate?.date_of_birth || "" : "";
+        setDateOfBirth(p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : regDob);
         setCollege(p.college || "");
         setDegree(p.degree || "");
         setGraduationYear(p.graduation_year ? String(p.graduation_year) : "2026");
@@ -113,6 +138,8 @@ export default function ProfilePage() {
             }
           }
         }
+      } else if (regRes.status === "fulfilled" && regRes.value.candidate?.date_of_birth) {
+        setDateOfBirth(String(regRes.value.candidate.date_of_birth).slice(0, 10));
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load profile.");
@@ -136,6 +163,10 @@ export default function ProfilePage() {
       setError("Date of birth, college, degree, graduation year, and city are required.");
       return;
     }
+    if (!phone || !isValidPhoneNumber(phone)) {
+      setError("Please enter a valid phone number.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -143,6 +174,7 @@ export default function ProfilePage() {
         method: "PUT",
         body: {
           date_of_birth: dateOfBirth,
+          phone,
           college: college.trim(),
           degree: degree.trim(),
           graduation_year: gradYr,
@@ -230,6 +262,41 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6">
+      {(error || success) && (
+        <div className="fixed bottom-4 left-4 right-4 z-50 sm:left-auto sm:right-5 sm:w-full sm:max-w-sm">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-rose-500/50 bg-[#1A0E18]/95 px-4 py-3 text-xs font-medium text-rose-200 shadow-2xl backdrop-blur-md"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span className="flex-1">{error}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setError("")}
+                className="text-rose-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {success && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/50 bg-[#0A1F1C]/95 px-4 py-3 text-xs font-medium text-emerald-200 shadow-2xl backdrop-blur-md">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="flex-1">{success}</span>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setSuccess("")}
+                className="text-emerald-300/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-[#0A132A] p-6 sm:flex-row sm:items-center">
         <div>
           <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
@@ -246,19 +313,6 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
-
-      {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-200">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-          <span>{success}</span>
-        </div>
-      )}
 
       {/* Resume Upload Card */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
@@ -312,18 +366,46 @@ export default function ProfilePage() {
 
       {/* Profile Form */}
       <form onSubmit={handleSaveProfile} className="rounded-2xl border border-line bg-[#0A132A] p-6 space-y-5">
+        {regAccount.email && (
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs sm:grid-cols-2">
+            <div>
+              <p className="text-fg-subtle">Full Name (from registration)</p>
+              <p className="mt-0.5 font-semibold text-white">{regAccount.name || "—"}</p>
+            </div>
+            <div>
+              <p className="text-fg-subtle">Email (verified)</p>
+              <p className="mt-0.5 font-semibold text-white">{regAccount.email}</p>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="prof-phone" className="mb-1.5 block text-xs font-semibold text-fg-muted">
+              Phone Number *
+            </label>
+            <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white focus-within:border-brand-cyan">
+              <PhoneInput
+                id="prof-phone"
+                defaultCountry="IN"
+                placeholder="+91 98765 43210"
+                value={phone}
+                onChange={setPhone}
+                className="pmrg-phone-input flex items-center gap-2 bg-transparent text-white"
+              />
+            </div>
+          </div>
           <div>
             <label htmlFor="prof-dob" className="mb-1.5 block text-xs font-semibold text-fg-muted">
               Date of Birth (18+ required)
             </label>
-            <input
+            <DatePicker
               id="prof-dob"
-              type="date"
               required
               value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              onChange={setDateOfBirth}
+              defaultViewYear={2003}
+              minYear={1960}
+              maxYear={new Date().getUTCFullYear() - 18}
             />
           </div>
 

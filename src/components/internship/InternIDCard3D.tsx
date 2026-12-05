@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { motion, useMotionTemplate, useMotionValue, useSpring } from "framer-motion";
 import { Award, GraduationCap, ShieldCheck } from "lucide-react";
 import type { InternProfile } from "@/types/internship";
-import { TECHNICAL_TRACKS } from "@/lib/internship-data";
 
 export function InternIDCard3D({ user }: { user: InternProfile }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -16,7 +15,12 @@ export function InternIDCard3D({ user }: { user: InternProfile }) {
   const holoBg = useMotionTemplate`radial-gradient(320px circle at ${holoX}% ${holoY}%, rgba(56,189,248,0.28), rgba(99,102,241,0.12) 45%, transparent 72%)`;
 
   const trackLabels = (user.tracks || [])
-    .map((id) => TECHNICAL_TRACKS.find((t) => t.id === id)?.shortTitle)
+    .map((slug) =>
+      slug
+        .split("-")
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ")
+    )
     .filter(Boolean)
     .join(", ");
 

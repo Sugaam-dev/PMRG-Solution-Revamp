@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Award,
   CreditCard,
   LayoutDashboard,
   Lock,
@@ -17,7 +16,6 @@ import { cn } from "@/lib/utils";
 const PORTAL_NAV = [
   { label: "Dashboard & Application", href: "/dashboard", icon: LayoutDashboard, locked: false },
   { label: "My Profile & Resume", href: "/profile", icon: UserCircle2, locked: false },
-  { label: "Performance & PPO", href: "/performance", icon: Award, locked: true },
   { label: "Admission Payments", href: "/payments", icon: CreditCard, locked: false },
 ] as const;
 
@@ -29,7 +27,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   if (!hydrated) {
     return (
       <div className="section-dark min-h-[70vh] flex items-center justify-center">
-        <p className="font-mono text-sm text-fg-muted">Loading Intern Portal...</p>
+        <p className="font-mono text-sm text-fg-muted">Loading Candidate Portal...</p>
       </div>
     );
   }
