@@ -100,6 +100,7 @@ function RegisterFormInner() {
     }
 
     setSubmitting(true);
+    let navigating = false;
     try {
       await apiFetch("/auth/register", {
         method: "POST",
@@ -113,6 +114,7 @@ function RegisterFormInner() {
           accepted_privacy: acceptedPrivacy,
         },
       });
+      navigating = true;
       router.push(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -121,7 +123,7 @@ function RegisterFormInner() {
         setError("Registration failed. Please check your connection and try again.");
       }
     } finally {
-      setSubmitting(false);
+      if (!navigating) setSubmitting(false);
     }
   }
 

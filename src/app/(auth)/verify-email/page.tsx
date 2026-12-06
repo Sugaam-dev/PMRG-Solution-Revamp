@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 
 function VerifyEmailInner() {
   const router = useRouter();
@@ -22,6 +23,8 @@ function VerifyEmailInner() {
   const [verified, setVerified] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useAutoDismiss(message, () => setMessage(""));
 
   useEffect(() => {
     setHydrated(true);
@@ -41,6 +44,7 @@ function VerifyEmailInner() {
     }
 
     setSubmitting(true);
+    let navigating = false;
     try {
       await apiFetch("/auth/verify-email", {
         method: "POST",
@@ -51,12 +55,13 @@ function VerifyEmailInner() {
         },
       });
       await refreshSession();
+      navigating = true;
       setVerified(true);
       setTimeout(() => router.push("/dashboard"), 500);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Email verification failed.");
     } finally {
-      setSubmitting(false);
+      if (!navigating) setSubmitting(false);
     }
   }
 

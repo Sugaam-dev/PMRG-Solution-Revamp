@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, ApiError, uploadRawFile } from "@/lib/api-client";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
@@ -90,6 +91,7 @@ export default function ProfilePage() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useAutoDismiss(success, () => setSuccess(""));
   const [internCode, setInternCode] = useState("");
   const [regAccount, setRegAccount] = useState<{ name: string; email: string }>({
     name: "",
@@ -103,7 +105,7 @@ export default function ProfilePage() {
   const [customCollege, setCustomCollege] = useState("");
   const [degreeSelection, setDegreeSelection] = useState("");
   const [customDegree, setCustomDegree] = useState("");
-  const [graduationYear, setGraduationYear] = useState(() => String(new Date().getFullYear()));
+  const [graduationYear, setGraduationYear] = useState("");
   const [city, setCity] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
@@ -161,7 +163,7 @@ export default function ProfilePage() {
           setDegreeSelection("");
           setCustomDegree("");
         }
-        setGraduationYear(p.graduation_year ? String(p.graduation_year) : String(new Date().getFullYear()));
+        setGraduationYear(p.graduation_year ? String(p.graduation_year) : "");
         setCity(p.city || "");
         setGithubUrl(p.github_url || "");
         setLinkedinUrl(p.linkedin_url || "");
@@ -203,9 +205,18 @@ export default function ProfilePage() {
     const resolvedDegree =
       degreeSelection === OTHER_OPTION_VALUE ? customDegree.trim() : degreeSelection.trim();
 
-    const gradYr = Number(graduationYear);
-    if (!dateOfBirth || !resolvedCollege || !resolvedDegree || !city.trim() || !Number.isFinite(gradYr)) {
+    const trimmedGradYr = graduationYear.trim();
+    if (!dateOfBirth || !resolvedCollege || !resolvedDegree || !city.trim() || !trimmedGradYr) {
       setError("Date of birth, college/university, degree/branch, graduation year, and city are required.");
+      return;
+    }
+    if (!/^\d{4}$/.test(trimmedGradYr)) {
+      setError("Please enter a valid 4-digit graduation year (e.g. 2026).");
+      return;
+    }
+    const gradYr = Number(trimmedGradYr);
+    if (gradYr < 2000 || gradYr > 2100) {
+      setError("Graduation year must be between 2000 and 2100.");
       return;
     }
     if (resolvedCollege.length < 2) {
@@ -533,17 +544,19 @@ export default function ProfilePage() {
 
           <div>
             <label htmlFor="prof-grad-year" className="mb-1.5 block text-xs font-semibold text-fg-muted">
-              Graduation Year
+              Graduation / Passout Year *
             </label>
             <input
               id="prof-grad-year"
-              type="number"
-              min={2000}
-              max={2100}
+              type="text"
+              inputMode="numeric"
+              pattern="\d{4}"
+              maxLength={4}
               required
+              placeholder="e.g. 2026"
               value={graduationYear}
-              onChange={(e) => setGraduationYear(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
+              onChange={(e) => setGraduationYear(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-fg-muted/50 focus:border-brand-cyan focus:outline-none"
             />
           </div>
 

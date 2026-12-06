@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, Lock, Plus, Save, X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { Button } from "@/components/ui/Button";
 import { ProgrammePaymentFee } from "@/components/internship/ProgrammePaymentFee";
 import { AdminTracksAndFAQs, type AdminTrackItem } from "@/components/internship/AdminTracksAndFAQs";
@@ -47,6 +48,8 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useAutoDismiss(success, () => setSuccess(""));
 
   // Create programme form
   const [newProgCode, setNewProgCode] = useState("");

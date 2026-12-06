@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiFetch, ApiError, refreshAccessToken } from "@/lib/api-client";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { apiFetch, ApiError, checkSyncRevision, refreshAccessToken } from "@/lib/api-client";
 
 export type AuthUser = {
   id: string;
@@ -44,10 +44,30 @@ function resolvePrimaryRole(roles: string[]): "student" | "hr" | "admin" | "ment
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSessionState | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const lastAuthProbeRef = useRef<number>(0);
+
+  const broadcastLogout = useCallback(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if ("BroadcastChannel" in window) {
+        const ch = new BroadcastChannel("pmrg_auth");
+        ch.postMessage({ type: "logout", ts: Date.now() });
+        ch.close();
+      }
+    } catch {
+      // ignore BroadcastChannel errors in restricted contexts
+    }
+    try {
+      window.localStorage.setItem("pmrg_auth_logout", String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const refreshSession = useCallback(async (): Promise<AuthSessionState | null> => {
     try {
       const data = await apiFetch<AuthSessionState>("/auth/me");
+      lastAuthProbeRef.current = Date.now();
       setSession(data);
       return data;
     } catch (err) {
@@ -68,13 +88,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleUnauthorized = () => {
+    const clearAuth = () => {
       setSession(null);
       setHydrated(true);
     };
+    const handleUnauthorized = () => {
+      clearAuth();
+      broadcastLogout();
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "pmrg_auth_logout") {
+        clearAuth();
+      }
+    };
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        void refreshSession();
+      }
+    };
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ("BroadcastChannel" in window) {
+        bc = new BroadcastChannel("pmrg_auth");
+        bc.onmessage = (ev) => {
+          if (ev.data?.type === "logout") {
+            clearAuth();
+          }
+        };
+      }
+    } catch {
+      bc = null;
+    }
+
     window.addEventListener("pmrg:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("pmrg:unauthorized", handleUnauthorized);
-  }, []);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      window.removeEventListener("pmrg:unauthorized", handleUnauthorized);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("pageshow", handlePageShow);
+      bc?.close();
+    };
+  }, [broadcastLogout, refreshSession]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<AuthSessionState | null> => {
@@ -94,8 +149,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local session state even if server session was already expired/revoked.
     } finally {
       setSession(null);
+      broadcastLogout();
     }
-  }, []);
+  }, [broadcastLogout]);
 
   const roles = session?.roles || [];
   const role = resolvePrimaryRole(roles);
@@ -104,13 +160,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAdminOrHR = roles.includes("admin") || roles.includes("hr");
   const isAAL2 = session?.aal === "aal2";
 
-  // Keep the 15-minute access cookie renewed silently before it expires while a tab is open.
+  // Keep the 15-minute access cookie renewed silently while a tab is open and verify
+  // stateless revocation on tab focus (0 DB queries unless session was revoked/deleted).
   useEffect(() => {
     if (!isAuthenticated || typeof window === "undefined") return;
-    const id = window.setInterval(() => {
+    const verifyActiveSession = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastAuthProbeRef.current < 8000) return;
+      lastAuthProbeRef.current = now;
+      void checkSyncRevision(null).catch(() => undefined);
+    };
+    const keepAliveId = window.setInterval(() => {
       void refreshAccessToken();
     }, 12 * 60 * 1000);
-    return () => window.clearInterval(id);
+    window.addEventListener("focus", verifyActiveSession);
+    document.addEventListener("visibilitychange", verifyActiveSession);
+    return () => {
+      window.clearInterval(keepAliveId);
+      window.removeEventListener("focus", verifyActiveSession);
+      document.removeEventListener("visibilitychange", verifyActiveSession);
+    };
   }, [isAuthenticated]);
 
   return (

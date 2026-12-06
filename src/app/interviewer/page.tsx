@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, ExternalLink, Loader2 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
 
 type StaffInterviewItem = {
@@ -36,29 +38,40 @@ export default function InterviewerPage() {
   const [success, setSuccess] = useState("");
   const [busyId, setBusyId] = useState("");
 
+  useAutoDismiss(success, () => setSuccess(""));
+
   // Evaluation form state keyed by booking id
   const [activeBookingId, setActiveBookingId] = useState("");
   const [score, setScore] = useState("80");
   const [recommendation, setRecommendation] = useState<"recommend_select" | "recommend_reject" | "on_hold">("recommend_select");
   const [remarks, setRemarks] = useState("");
 
-  const loadInterviews = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadInterviews = useCallback(async (silent: boolean | unknown = false) => {
+    const isSilent = silent === true;
+    if (!isSilent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const res = await apiFetch<{ interviews: StaffInterviewItem[]; total: number }>(`/staff/interviews?page=${page}&page_size=20`);
       setInterviews(res.interviews || []);
       setTotal(res.total ?? 0);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load assigned interviews.");
+      if (!isSilent) {
+        setError(err instanceof ApiError ? err.message : "Failed to load assigned interviews.");
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   }, [page]);
 
   useEffect(() => {
-    void loadInterviews();
+    void loadInterviews(false);
   }, [loadInterviews]);
+
+  useLiveSync(() => loadInterviews(true), {
+    pauseWhen: Boolean(busyId) || Boolean(activeBookingId),
+  });
 
   async function handleComplete(bookingId: string) {
     if (busyId) return;

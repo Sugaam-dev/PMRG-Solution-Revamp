@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Link2, RefreshCw } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { Button } from "@/components/ui/Button";
 
 type OpenSlotOption = {
@@ -55,6 +56,8 @@ export function AdminCandidateSlotControls({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+
+  useAutoDismiss(msg, () => setMsg(""));
 
   useEffect(() => {
     setMeetingUrl(activeBooking?.meeting_join_url || "");

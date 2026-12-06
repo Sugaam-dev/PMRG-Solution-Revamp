@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 
@@ -160,6 +162,8 @@ export default function AdminSlotsPage() {
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useAutoDismiss(success, () => setSuccess(""));
+
   // Unified date-range + multi-time-range slot generator state (defaults to Single Day)
   const [bulkStartDate, setBulkStartDate] = useState(() => formatLocalYMD(new Date(Date.now() + 86400_000)));
   const [bulkEndDate, setBulkEndDate] = useState(() => formatLocalYMD(new Date(Date.now() + 86400_000)));
@@ -213,9 +217,11 @@ export default function AdminSlotsPage() {
     }
   }
 
-  const loadAll = useCallback(async (cohortFilter?: string) => {
-    setLoading(true);
-    setError("");
+  const loadAll = useCallback(async (cohortFilter?: string, silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const slotParams = new URLSearchParams({
         scope: slotScope,
@@ -264,21 +270,34 @@ export default function AdminSlotsPage() {
       if (activeCoh) {
         const dRes = await apiFetch<{ days: DayDTO[] }>(`/admin/interviews/days?cohort_id=${activeCoh}`);
         setDays(dRes.days || []);
-        const matchedCohort = cohList.find((c) => c.id === activeCoh);
-        if (matchedCohort) {
-          setSlotDuration(String(matchedCohort.slot_duration_minutes || 30));
+        if (!silent) {
+          const matchedCohort = cohList.find((c) => c.id === activeCoh);
+          if (matchedCohort) {
+            setSlotDuration(String(matchedCohort.slot_duration_minutes || 30));
+          }
         }
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load interview management data.");
+      if (!silent) {
+        setError(err instanceof ApiError ? err.message : "Failed to load interview management data.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [slotScope, slotPage, slotDayFilter, bookingScope, bookingPage]);
 
   useEffect(() => {
-    void loadAll(selectedCohortId || undefined);
+    void loadAll(selectedCohortId || undefined, false);
   }, [loadAll, selectedCohortId]);
+
+  useLiveSync(() => loadAll(selectedCohortId || undefined, true), {
+    pauseWhen:
+      busy ||
+      Boolean(rescheduleBookingId) ||
+      Boolean(linkBookingId) ||
+      Boolean(slotLinkId) ||
+      confirmDeleteUnbookedOpen,
+  });
 
   async function handleBulkCreateSlots(e: React.FormEvent) {
     e.preventDefault();

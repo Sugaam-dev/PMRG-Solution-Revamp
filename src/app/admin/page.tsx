@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
 import { AdminCandidateSlotControls } from "@/components/internship/AdminCandidateSlotControls";
 import { AdminPaymentPanel } from "@/components/internship/AdminPaymentPanel";
@@ -249,30 +251,41 @@ export default function AdminRegistrationsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [docActionMsg, setDocActionMsg] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<{ userId: string; fullName: string; email: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    userId: string;
+    fullName: string;
+    email: string;
+    onboardingStage?: string | null;
+  } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFeedback, setDeleteFeedback] = useState<{ type: "ok" | "err"; message: string } | null>(null);
 
   const listAbortRef = useRef<AbortController | null>(null);
   const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
-  const loadStats = useCallback(async () => {
-    setStatsError("");
+  useAutoDismiss(decisionMsg, () => setDecisionMsg(""), 6000);
+  useAutoDismiss(docActionMsg, () => setDocActionMsg(""), 6000);
+  useAutoDismiss(deleteFeedback?.type === "ok" ? deleteFeedback : null, () => setDeleteFeedback(null), 5000);
+
+  const loadStats = useCallback(async (silent = false) => {
+    if (!silent) setStatsError("");
     try {
       const res = await apiFetch<StatsResponse>("/admin/students/stats");
       setStats(res);
     } catch (err) {
-      setStatsError(err instanceof ApiError ? err.message : "Unable to load registration statistics.");
+      if (!silent) setStatsError(err instanceof ApiError ? err.message : "Unable to load registration statistics.");
     }
   }, []);
 
-  const loadStudents = useCallback(async () => {
+  const loadStudents = useCallback(async (silent = false) => {
     listAbortRef.current?.abort();
     const ctrl = new AbortController();
     listAbortRef.current = ctrl;
 
-    setListLoading(true);
-    setListError("");
+    if (!silent) {
+      setListLoading(true);
+      setListError("");
+    }
     const qs = new URLSearchParams();
     qs.set("page", String(page));
     qs.set("page_size", String(pageSize));
@@ -294,20 +307,27 @@ export default function AdminRegistrationsPage() {
       setListData(res);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setListError(err instanceof ApiError ? err.message : "Failed to load registered candidates.");
+      if (!silent) setListError(err instanceof ApiError ? err.message : "Failed to load registered candidates.");
     } finally {
-      setListLoading(false);
+      if (!silent) setListLoading(false);
     }
   }, [page, sortBy, sortOrder, search, programme, cohort, track, applicationStatus, documentStatus, registeredFrom, registeredTo]);
 
   useEffect(() => {
-    void loadStats();
+    void loadStats(false);
   }, [loadStats]);
 
   useEffect(() => {
-    void loadStudents();
+    void loadStudents(false);
     return () => listAbortRef.current?.abort();
   }, [loadStudents]);
+
+  useLiveSync(
+    async () => {
+      await Promise.all([loadStats(true), loadStudents(true)]);
+    },
+    { pauseWhen: decisionBusy || evalBusy || deleteBusy || Boolean(deleteTarget) }
+  );
 
   function clearFilters() {
     setSearch("");
@@ -712,6 +732,7 @@ export default function AdminRegistrationsPage() {
                                   userId: s.user_id,
                                   fullName: s.full_name,
                                   email: s.email,
+                                  onboardingStage: s.onboarding_stage,
                                 })
                               }
                               className="inline-flex items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-rose-300 transition hover:bg-rose-500/20 hover:text-rose-200"
@@ -779,6 +800,10 @@ export default function AdminRegistrationsPage() {
                       userId: detail.candidate.user_id,
                       fullName: detail.candidate.full_name,
                       email: detail.candidate.primary_email,
+                      onboardingStage:
+                        detail.enrollment?.onboarding_stage ??
+                        interviewDetail?.onboarding_stage ??
+                        (interviewDetail?.selection_decision?.decision === "selected" ? "selected" : null),
                     })
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
@@ -1206,52 +1231,86 @@ export default function AdminRegistrationsPage() {
         </div>
       )}
 
-      {deleteTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm candidate deletion"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0A132A] p-6 text-white shadow-2xl space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-300">
-                <Trash2 className="h-5 w-5" />
+      {deleteTarget && (() => {
+        const stage = deleteTarget.onboardingStage;
+        const hasPaidOrOnboarded =
+          stage === "paid_awaiting_email" || stage === "onboarded" || stage === "completed";
+        const isSelectedForInternship = stage === "selected" || hasPaidOrOnboarded;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm candidate deletion"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0A132A] p-6 text-white shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-300">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {isSelectedForInternship ? "Delete Selected Candidate?" : "Delete Candidate?"}
+                  </h3>
+                  <p className="mt-1 text-xs text-fg-muted">
+                    You are about to remove <strong className="text-white">{deleteTarget.fullName}</strong> (
+                    <span className="font-mono text-brand-cyan">{deleteTarget.email}</span>).
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Delete Candidate?</h3>
-                <p className="mt-1 text-xs text-fg-muted">
-                  You are about to remove <strong className="text-white">{deleteTarget.fullName}</strong> (
-                  <span className="font-mono text-brand-cyan">{deleteTarget.email}</span>).
+              {isSelectedForInternship && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/50 bg-amber-500/15 p-3 text-xs text-amber-100">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <div>
+                    <p className="font-semibold text-amber-200">
+                      {hasPaidOrOnboarded
+                        ? "Warning: This user is selected and has already completed internship payment/onboarding."
+                        : "Warning: This user is already selected for the internship."}
+                    </p>
+                    <p className="mt-0.5 text-amber-100/85">
+                      {hasPaidOrOnboarded
+                        ? "Deleting this candidate will revoke their active internship access and remove them from active rosters."
+                        : "Deleting this candidate will cancel their internship selection, revoke portal access, and release their reserved batch seat."}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-fg-muted">
+                This will revoke portal access, release any confirmed interview slot and reserved batch seat, and remove the candidate from active registration lists.
+              </p>
+              {deleteFeedback?.type === "err" && (
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+                  {deleteFeedback.message}
                 </p>
+              )}
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={deleteBusy}
+                  onClick={() => setDeleteTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => void handleConfirmDeleteCandidate()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+                >
+                  {deleteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  {deleteBusy
+                    ? "Deleting..."
+                    : isSelectedForInternship
+                      ? "Delete Selected Candidate"
+                      : "Confirm Delete"}
+                </button>
               </div>
-            </div>
-            <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-fg-muted">
-              This will revoke portal access, release any confirmed interview slot and reserved batch seat, and remove the candidate from active registration lists.
-            </p>
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={deleteBusy}
-                onClick={() => setDeleteTarget(null)}
-              >
-                Cancel
-              </Button>
-              <button
-                type="button"
-                disabled={deleteBusy}
-                onClick={() => void handleConfirmDeleteCandidate()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
-              >
-                {deleteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                {deleteBusy ? "Deleting..." : "Confirm Delete"}
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

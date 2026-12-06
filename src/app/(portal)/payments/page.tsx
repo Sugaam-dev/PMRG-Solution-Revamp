@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import { CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PaymentDetails } from "@/components/internship/PaymentDetails";
 import { apiFetch } from "@/lib/api-client";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
 
 type Checkout = { order_id: string; provider: string; payment_session_id?: string };
@@ -17,11 +18,20 @@ export default function PaymentsPage() {
   const [payments, setPayments] = useState<PaymentView[] | null>(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    apiFetch<{ payments: PaymentView[] }>("/student/payments")
-      .then(({ payments }) => setPayments(payments))
-      .catch((error: unknown) => setError(paymentError(error)));
+  const loadPayments = useCallback(async (silent = false) => {
+    try {
+      const { payments: list } = await apiFetch<{ payments: PaymentView[] }>("/student/payments");
+      setPayments(list);
+    } catch (error: unknown) {
+      if (!silent) setError(paymentError(error));
+    }
   }, []);
+
+  useEffect(() => {
+    void loadPayments(false);
+  }, [loadPayments]);
+
+  useLiveSync(() => loadPayments(true));
 
   return (
     <section className="space-y-5">

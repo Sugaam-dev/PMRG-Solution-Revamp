@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
 import { money, paymentLabels, type PaymentView } from "@/lib/payments";
 import type { PublicProgrammeDTO, PublicProgrammeResponse } from "@/components/internship/LiveProgrammeSection";
@@ -140,12 +142,16 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useAutoDismiss(success, () => setSuccess(""));
   const applicationSectionRef = useRef<HTMLDivElement | null>(null);
   const interviewSectionRef = useRef<HTMLDivElement | null>(null);
+  const submitSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [regRes, progRes, intRes] = await Promise.all([
         apiFetch<RegistrationSummary>("/student/registration"),
@@ -158,14 +164,14 @@ export default function DashboardPage() {
         const result = await apiFetch<{ payments: PaymentView[] }>("/student/payments");
         setPayments(result.payments);
       } catch {
-        setPayments(null);
+        if (!silent) setPayments(null);
       }
       if (intRes.eligible_for_booking && !intRes.active_booking) {
         try {
           const slotsRes = await apiFetch<{ slots: PublicSlotDTO[] }>("/student/interviews/slots");
           setAvailableSlots(slotsRes.slots || []);
         } catch {
-          setAvailableSlots([]);
+          if (!silent) setAvailableSlots([]);
         }
       } else {
         setAvailableSlots([]);
@@ -173,28 +179,36 @@ export default function DashboardPage() {
       const progs = progRes.programmes || [];
       setProgrammes(progs);
 
-      const existingApp = (regRes.applications || [])[0];
-      if (existingApp) {
-        setSelectedProgrammeId(existingApp.programme_id);
-        setSelectedCohortId(existingApp.cohort_id);
-        setSelectedTrackIds((existingApp.tracks || []).map((t) => t.id));
-      } else if (progs.length > 0) {
-        const firstOpenProg = progs.find((p) => (p.cohorts || []).some((c) => c.status === "open" && c.registration_open)) || progs[0];
-        setSelectedProgrammeId(firstOpenProg.id);
-        const firstCohort = (firstOpenProg.cohorts || []).find((c) => c.status === "open" && c.registration_open);
-        setSelectedCohortId(firstCohort?.id || "");
-        setSelectedTrackIds([]);
+      if (!silent) {
+        const existingApp = (regRes.applications || [])[0];
+        if (existingApp) {
+          setSelectedProgrammeId(existingApp.programme_id);
+          setSelectedCohortId(existingApp.cohort_id);
+          setSelectedTrackIds((existingApp.tracks || []).map((t) => t.id));
+        } else if (progs.length > 0) {
+          const firstOpenProg = progs.find((p) => (p.cohorts || []).some((c) => c.status === "open" && c.registration_open)) || progs[0];
+          setSelectedProgrammeId(firstOpenProg.id);
+          const firstCohort = (firstOpenProg.cohorts || []).find((c) => c.status === "open" && c.registration_open);
+          setSelectedCohortId(firstCohort?.id || "");
+          setSelectedTrackIds([]);
+        }
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to load your registration dashboard.");
+      if (!silent) {
+        setError(err instanceof ApiError ? err.message : "Unable to load your registration dashboard.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
+
+  useLiveSync(() => loadData(true), {
+    pauseWhen: busy || Boolean(bookingBusyId),
+  });
 
   const activeProg = programmes.find((p) => p.id === selectedProgrammeId) || programmes[0] || null;
   const openCohorts = (activeProg?.cohorts || []).filter((c) => c.status === "open" && c.registration_open);
@@ -287,6 +301,7 @@ export default function DashboardPage() {
       });
       setSuccess("Application submitted successfully! Zero batch seats were consumed.");
       await loadData();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to submit application.");
     } finally {
@@ -467,7 +482,7 @@ export default function DashboardPage() {
                   onClick={() => {
                     setDismissedGuide(true);
                     window.setTimeout(() => {
-                      applicationSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      submitSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
                     }, 50);
                   }}
                 >
@@ -668,25 +683,17 @@ export default function DashboardPage() {
                 <Button type="button" variant="secondary" onClick={handleUpdateDraft} disabled={busy}>
                   Update Draft Tracks
                 </Button>
-                <Button
+                <button
                   type="button"
-                  onClick={handleSubmitApplication}
-                  disabled={busy || !cleanResume}
+                  onClick={() => submitSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                  className="text-xs font-semibold text-brand-cyan hover:underline"
                 >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                  Submit Application
-                </Button>
-                {!cleanResume ? (
-                  <span className="text-xs text-amber-300">
-                    A scanned-clean resume is required before submission.
-                  </span>
-                ) : !interviewStatus?.active_booking ? (
-                  <span className="text-xs text-fg-muted">
-                    {availableSlots.some((s) => !s.is_booked && s.available_seats > 0)
-                      ? "Tip: pick an open interview slot below now, or submit so an Admin can schedule it."
-                      : "No open slots published right now — submit your application so an Admin can assign your interview slot."}
-                  </span>
-                ) : null}
+                  {interviewStatus?.active_booking
+                    ? "Slot selected — jump to final Submit below ↓"
+                    : availableSlots.some((s) => !s.is_booked && s.available_seats > 0)
+                    ? "Next: select an interview slot below, then submit at the bottom ↓"
+                    : "Jump to Submit Application below ↓"}
+                </button>
               </>
             )}
           </div>
@@ -715,13 +722,27 @@ export default function DashboardPage() {
             Select your tracks and click &ldquo;Create Draft Application&rdquo; above to unlock interaction slot booking.
           </p>
         ) : interviewStatus.active_booking ? (
-          <div className="rounded-xl border border-brand-cyan/35 bg-[#060C1D] p-4 space-y-2 text-xs">
+          <div
+            className={`rounded-xl border p-4 space-y-2 text-xs ${
+              isSubmitted
+                ? "border-brand-cyan/35 bg-[#060C1D]"
+                : "border-amber-400/50 bg-amber-500/10"
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-white">
-                Confirmed Interview · {interviewStatus.active_booking.day_label}
+                {isSubmitted
+                  ? `Confirmed Interview · ${interviewStatus.active_booking.day_label}`
+                  : `Interview Slot Held (Draft) · ${interviewStatus.active_booking.day_label}`}
               </span>
-              <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] uppercase text-emerald-300">
-                {interviewStatus.active_booking.status}
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase ${
+                  isSubmitted
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                }`}
+              >
+                {isSubmitted ? interviewStatus.active_booking.status : "Pending Submit"}
               </span>
             </div>
             <p className="text-fg-muted">
@@ -738,7 +759,19 @@ export default function DashboardPage() {
                 Rescheduled by Admin: {interviewStatus.active_booking.reschedule_reason}
               </p>
             )}
-            {interviewStatus.active_booking.meeting_join_url && interviewStatus.active_booking.status === "confirmed" ? (
+            {!isSubmitted ? (
+              <div className="mt-2 rounded-lg border border-amber-400/40 bg-[#0A132A] p-3 text-amber-200">
+                <strong>Action Required:</strong> Your application is still a <strong>draft</strong> and is not submitted yet. Click{" "}
+                <button
+                  type="button"
+                  onClick={() => submitSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                  className="font-bold text-brand-cyan underline"
+                >
+                  Submit Application
+                </button>{" "}
+                below to complete registration and reveal your interview meeting link.
+              </div>
+            ) : interviewStatus.active_booking.meeting_join_url && interviewStatus.active_booking.status === "confirmed" ? (
               <div className="space-y-2 pt-1">
                 <p className="text-fg-muted break-all">
                   Meeting Link:{" "}
@@ -780,8 +813,17 @@ export default function DashboardPage() {
               setBookingBusyId(slotId);
               try {
                 await apiFetch("/student/slots/book", { method: "POST", body: { slot_id: slotId } });
-                setSuccess("Interview slot booked and confirmed.");
+                setSuccess(
+                  isSubmitted
+                    ? "Interview slot booked and confirmed."
+                    : "Interview slot held! Now click Submit Application below to finish."
+                );
                 await loadData();
+                if (!isSubmitted) {
+                  window.setTimeout(() => {
+                    submitSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }, 120);
+                }
               } catch (err) {
                 setError(err instanceof ApiError ? err.message : "Unable to book slot. Refreshing availability...");
                 await loadData();
@@ -814,6 +856,75 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Final Step: Submit Application (positioned below Slot Picker for natural 1 -> 2 -> 3 completion) */}
+      {currentApp && !isSubmitted && (
+        <div
+          id="submit-step"
+          ref={submitSectionRef}
+          className="scroll-mt-24 rounded-2xl border-2 border-brand-cyan/50 bg-gradient-to-r from-[#0F2046] via-[#0A1634] to-[#081229] p-6 shadow-[0_12px_40px_rgba(37,99,235,0.2)] space-y-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-cyan">
+                Final Step · Submission Required
+              </span>
+              <h2 className="mt-1 text-xl font-bold text-white">
+                {interviewStatus?.active_booking
+                  ? "Slot Selected — Now Submit Your Application"
+                  : "Review & Submit Your Application"}
+              </h2>
+              <p className="mt-1 text-xs text-fg-muted">
+                {interviewStatus?.active_booking
+                  ? "Your interview slot is held, but your registration is still in DRAFT until you submit below. Once submitted, your meeting link unlocks automatically."
+                  : "Confirm your tracks and clean resume below to finalize your registration (zero batch seats consumed)."}
+              </p>
+            </div>
+            <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 font-mono text-[11px] font-semibold uppercase text-amber-200">
+              Draft · Not Submitted
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+              <span className="text-fg-muted">Resume:</span>{" "}
+              <strong className={cleanResume ? "text-emerald-300" : "text-amber-300"}>
+                {cleanResume ? "Scanned Clean ✓" : "Required — upload in Profile"}
+              </strong>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+              <span className="text-fg-muted">Tracks:</span>{" "}
+              <strong className="text-emerald-300">{selectedTrackIds.length} selected ✓</strong>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+              <span className="text-fg-muted">Interview Slot:</span>{" "}
+              <strong className={interviewStatus?.active_booking ? "text-emerald-300" : "text-fg-muted"}>
+                {interviewStatus?.active_booking
+                  ? `${interviewStatus.active_booking.day_label} ✓`
+                  : "Optional (Admin can assign)"}
+              </strong>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 pt-1">
+            <Button
+              type="button"
+              size="lg"
+              onClick={handleSubmitApplication}
+              disabled={busy || !cleanResume}
+              className="shadow-[0_0_24px_rgba(56,189,248,0.35)]"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Submit Application
+            </Button>
+            {!cleanResume && (
+              <Link href="/profile" className="text-xs font-semibold text-amber-300 hover:underline">
+                Upload a scanned-clean resume in My Profile to enable submission →
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
 
       <section className="space-y-3 rounded-2xl border border-white/10 bg-[#0A132A]/70 p-5">
         <h2 className="font-bold text-white">Admission payment</h2>

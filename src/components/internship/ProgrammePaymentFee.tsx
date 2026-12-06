@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { apiFetch } from "@/lib/api-client";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { money, paymentError, paymentField, rupeesToPaise } from "@/lib/payments";
 
 type Fee = { id: string; version: number; amount_paise: number; active: boolean; configured_at: string };
@@ -14,6 +15,7 @@ export function ProgrammePaymentFee({ programme, name }: { programme: string; na
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useAutoDismiss(notice, () => setNotice(""));
   const path = `/admin/programmes/${programme}/payment-fees`;
   const load = useCallback(async () => setFees((await apiFetch<{ fees: Fee[] }>(path)).fees), [path]);
   useEffect(() => { load().catch((error: unknown) => setError(paymentError(error))); }, [load]);

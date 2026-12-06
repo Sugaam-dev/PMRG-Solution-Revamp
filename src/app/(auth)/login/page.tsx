@@ -66,6 +66,7 @@ function LoginInner() {
     }
 
     setSubmitting(true);
+    let navigating = false;
     try {
       const sess = await login(email, password);
       if (!sess) {
@@ -86,6 +87,7 @@ function LoginInner() {
         return;
       }
 
+      navigating = true;
       if (isAdminOrHR) {
         router.push("/admin");
       } else if (sess.roles.includes("mentor")) {
@@ -96,7 +98,7 @@ function LoginInner() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid email or password.");
     } finally {
-      setSubmitting(false);
+      if (!navigating) setSubmitting(false);
     }
   }
 
@@ -109,6 +111,7 @@ function LoginInner() {
       return;
     }
     setSubmitting(true);
+    let navigating = false;
     try {
       await apiFetch("/auth/mfa/verify", {
         method: "POST",
@@ -116,6 +119,7 @@ function LoginInner() {
       });
       const updated = await refreshSession();
       if (updated?.aal === "aal2") {
+        navigating = true;
         const isAdminOrHR = updated.roles.includes("admin") || updated.roles.includes("hr");
         router.push(isAdminOrHR ? "/admin" : "/interviewer");
       } else {
@@ -124,7 +128,7 @@ function LoginInner() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid MFA verification code.");
     } finally {
-      setSubmitting(false);
+      if (!navigating) setSubmitting(false);
     }
   }
 

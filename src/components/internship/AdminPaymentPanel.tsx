@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PaymentDetails } from "@/components/internship/PaymentDetails";
 import { apiFetch } from "@/lib/api-client";
+import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
 
 export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string; onChange?: () => void }) {
@@ -15,6 +16,7 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useAutoDismiss(notice, () => setNotice(""));
   const base = `/admin/payments/${enrollment}`;
   const load = useCallback(async () => setPayment(await apiFetch<PaymentView>(base)), [base]);
 

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useLiveSync } from "@/lib/use-live-sync";
 import { money, paymentError, paymentField, paymentLabels } from "@/lib/payments";
 
 type Row = {
@@ -39,9 +40,12 @@ function Payments() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
-  const update = useCallback(async () => {
-    setBusy(true);
-    setError("");
+  const update = useCallback(async (silent: boolean | unknown = false) => {
+    const isSilent = silent === true;
+    if (!isSilent) {
+      setBusy(true);
+      setError("");
+    }
     try {
       const [list, totals, open] = await Promise.all([
         apiFetch<{ payments: Row[]; total: number }>(`/admin/payments?page=${page}&${filters}`),
@@ -53,15 +57,16 @@ function Payments() {
       setStats(totals);
       setExceptions(open.exceptions ?? []);
     } catch (error) {
-      setError(paymentError(error));
+      if (!isSilent) setError(paymentError(error));
     } finally {
-      setBusy(false);
+      if (!isSilent) setBusy(false);
     }
   }, [filters, page]);
 
   const totalPages = Math.max(1, Math.ceil(total / 50));
 
-  useEffect(() => { void update(); }, [update]);
+  useEffect(() => { void update(false); }, [update]);
+  useLiveSync(() => update(true), { pauseWhen: busy });
   useEffect(() => {
     Promise.all([
       apiFetch<{ programmes: Option[] }>("/admin/programmes"),

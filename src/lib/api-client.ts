@@ -51,6 +51,10 @@ export async function refreshAccessToken(): Promise<boolean> {
         credentials: "same-origin",
         cache: "no-store",
       });
+      if (res.status === 401 || res.status === 403) {
+        window.dispatchEvent(new Event("pmrg:unauthorized"));
+        return false;
+      }
       return res.ok;
     } catch {
       return false;
@@ -59,6 +63,46 @@ export async function refreshAccessToken(): Promise<boolean> {
     }
   })();
   return inflightRefresh;
+}
+
+export async function checkSyncRevision(
+  lastEtag: string | null,
+  retried = false
+): Promise<{ changed: boolean; etag: string | null }> {
+  if (typeof window === "undefined") {
+    return { changed: false, etag: lastEtag };
+  }
+  const headers = new Headers({ Accept: "application/json" });
+  if (lastEtag) {
+    headers.set("If-None-Match", lastEtag);
+  }
+  const res = await fetch("/api/v1/sync/revision", {
+    method: "GET",
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (res.status === 304) {
+    return { changed: false, etag: lastEtag };
+  }
+  if (res.status === 401 && !retried) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      return checkSyncRevision(lastEtag, true);
+    }
+    window.dispatchEvent(new Event("pmrg:unauthorized"));
+    return { changed: false, etag: lastEtag };
+  }
+  if (res.status === 401 || res.status === 403) {
+    window.dispatchEvent(new Event("pmrg:unauthorized"));
+    return { changed: false, etag: lastEtag };
+  }
+  if (!res.ok) {
+    return { changed: false, etag: lastEtag };
+  }
+  const nextEtag = res.headers.get("etag") || null;
+  const changed = Boolean(lastEtag && nextEtag && nextEtag !== lastEtag);
+  return { changed, etag: nextEtag || lastEtag };
 }
 
 export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptions = {}): Promise<T> {
