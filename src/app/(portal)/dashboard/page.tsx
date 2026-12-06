@@ -738,23 +738,41 @@ export default function DashboardPage() {
                 Rescheduled by Admin: {interviewStatus.active_booking.reschedule_reason}
               </p>
             )}
-            {interviewStatus.active_booking.meeting_join_url && interviewStatus.active_booking.status === "confirmed" && (
-              <div className="pt-1">
-                <a
-                  href={interviewStatus.active_booking.meeting_join_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-cyan/40 bg-brand/25 px-3 py-2 text-xs font-medium text-brand-cyan hover:bg-brand/35"
-                >
-                  Join Online Interview <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+            {interviewStatus.active_booking.meeting_join_url && interviewStatus.active_booking.status === "confirmed" ? (
+              <div className="space-y-2 pt-1">
+                <p className="text-fg-muted break-all">
+                  Meeting Link:{" "}
+                  <a
+                    href={interviewStatus.active_booking.meeting_join_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-brand-cyan underline"
+                  >
+                    {interviewStatus.active_booking.meeting_join_url}
+                  </a>
+                </p>
+                <div>
+                  <a
+                    href={interviewStatus.active_booking.meeting_join_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-brand-cyan/40 bg-brand/25 px-3 py-2 text-xs font-medium text-brand-cyan hover:bg-brand/35"
+                  >
+                    Join Online Interview <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
               </div>
-            )}
+            ) : interviewStatus.active_booking.status === "confirmed" ? (
+              <p className="text-fg-subtle">
+                Meeting Link: Pending (will appear here and be emailed once configured by an administrator).
+              </p>
+            ) : null}
           </div>
         ) : (
           <CandidateSlotPicker
             slots={availableSlots}
             bookingBusyId={bookingBusyId}
+            cohortName={currentApp?.cohort_name}
             onBookSlot={async (slotId) => {
               if (bookingBusyId) return;
               setError("");

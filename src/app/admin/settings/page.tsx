@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/Button";
 import { ProgrammePaymentFee } from "@/components/internship/ProgrammePaymentFee";
 import { AdminTracksAndFAQs, type AdminTrackItem } from "@/components/internship/AdminTracksAndFAQs";
+import { AdminUsersPanel } from "@/components/internship/AdminUsersPanel";
 
 type ProgrammeDTO = {
   id: string;
@@ -368,11 +369,11 @@ export default function AdminSettingsPage() {
       )}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
         <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
-          Admin Only · Programme Configuration
+          Admin Only · Platform &amp; Account Settings
         </span>
-        <h1 className="mt-1 text-2xl font-bold text-white">Programmes, Batches &amp; Tracks</h1>
+        <h1 className="mt-1 text-2xl font-bold text-white">Admin Accounts, Programmes &amp; Batches</h1>
         <p className="mt-1 text-xs text-fg-muted">
-          Configure admission fees per programme and payment window duration per batch.
+          Manage administrator &amp; staff accounts, admission fees per programme, payment window durations, and internship tracks.
         </p>
       </div>
 
@@ -636,6 +637,8 @@ export default function AdminSettingsPage() {
         onError={setError}
         onSuccess={setSuccess}
       />
+
+      <AdminUsersPanel onError={setError} onSuccess={setSuccess} />
     </div>
   );
 }

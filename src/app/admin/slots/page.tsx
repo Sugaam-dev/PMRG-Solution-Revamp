@@ -160,10 +160,10 @@ export default function AdminSlotsPage() {
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Unified date-range + multi-time-range slot generator state
+  // Unified date-range + multi-time-range slot generator state (defaults to Single Day)
   const [bulkStartDate, setBulkStartDate] = useState(() => formatLocalYMD(new Date(Date.now() + 86400_000)));
-  const [bulkEndDate, setBulkEndDate] = useState(() => formatLocalYMD(new Date(Date.now() + 7 * 86400_000)));
-  const [rangePreset, setRangePreset] = useState<"week" | "day" | "custom">("week");
+  const [bulkEndDate, setBulkEndDate] = useState(() => formatLocalYMD(new Date(Date.now() + 86400_000)));
+  const [rangePreset, setRangePreset] = useState<"day" | "week" | "two_weeks" | "month" | "custom">("day");
   const [bulkWeekdaysOnly, setBulkWeekdaysOnly] = useState(false);
   const [bulkWindows, setBulkWindows] = useState<Array<{ start_time: string; end_time: string }>>([
     { start_time: "10:00", end_time: "12:00" },
@@ -180,12 +180,19 @@ export default function AdminSlotsPage() {
   const [rescheduleReason, setRescheduleReason] = useState("");
   const [linkBookingId, setLinkBookingId] = useState("");
   const [linkUrlInput, setLinkUrlInput] = useState("");
+  const [slotLinkId, setSlotLinkId] = useState("");
+  const [slotLinkInput, setSlotLinkInput] = useState("");
+  const [confirmDeleteUnbookedOpen, setConfirmDeleteUnbookedOpen] = useState(false);
 
   function handleBulkStartDateChange(next: string) {
     setBulkStartDate(next);
     if (!next) return;
     if (rangePreset === "week") {
       setBulkEndDate(addDaysYMD(next, 6));
+    } else if (rangePreset === "two_weeks") {
+      setBulkEndDate(addDaysYMD(next, 13));
+    } else if (rangePreset === "month") {
+      setBulkEndDate(addDaysYMD(next, 29));
     } else if (rangePreset === "day" || !bulkEndDate || bulkEndDate < next) {
       setBulkEndDate(next);
     }
@@ -197,6 +204,10 @@ export default function AdminSlotsPage() {
       setRangePreset("day");
     } else if (next === addDaysYMD(bulkStartDate, 6)) {
       setRangePreset("week");
+    } else if (next === addDaysYMD(bulkStartDate, 13)) {
+      setRangePreset("two_weeks");
+    } else if (next === addDaysYMD(bulkStartDate, 29)) {
+      setRangePreset("month");
     } else {
       setRangePreset("custom");
     }
@@ -217,7 +228,7 @@ export default function AdminSlotsPage() {
       const openParams = new URLSearchParams({
         scope: "open",
         page: "1",
-        page_size: "100",
+        page_size: "500",
       });
       if (cohortFilter) openParams.set("cohort_id", cohortFilter);
 
@@ -288,7 +299,7 @@ export default function AdminSlotsPage() {
     setSuccess("");
     setBusy(true);
     try {
-      const res = await apiFetch<{ days_created: number; slots_created: number; slots_skipped: number }>(
+      const res = await apiFetch<{ days_created: number; slots_created: number; slots_updated?: number; slots_skipped: number }>(
         "/admin/interviews/slots/bulk",
         {
           method: "POST",
@@ -305,16 +316,17 @@ export default function AdminSlotsPage() {
           },
         }
       );
-      if (res.slots_created === 0) {
+      const updatedCount = res.slots_updated ?? 0;
+      if (res.slots_created === 0 && updatedCount === 0) {
         setError(
           `0 slots were created (${res.slots_skipped} skipped). Make sure the selected date/time is in the future, End Time is at least ${slotDuration} min after Start Time, and doesn't already exist.`
         );
       } else {
-        setSuccess(
-          `Created ${res.slots_created} slot(s) across ${res.days_created} day(s)${
-            res.slots_skipped > 0 ? ` (${res.slots_skipped} past/overlapping skipped)` : ""
-          }.`
-        );
+        const parts: string[] = [];
+        if (res.slots_created > 0) parts.push(`created ${res.slots_created} slot(s) across ${res.days_created} day(s)`);
+        if (updatedCount > 0) parts.push(`updated meeting link on ${updatedCount} existing slot(s)`);
+        if (res.slots_skipped > 0) parts.push(`${res.slots_skipped} already existed/skipped`);
+        setSuccess(`Successfully ${parts.join(", ")}.`);
         setSlotScope("open");
         setSlotDayFilter("");
         setSlotPage(1);
@@ -338,6 +350,70 @@ export default function AdminSlotsPage() {
       await loadAll(selectedCohortId);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to delete slot.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteSelectedDay() {
+    if (!slotDayFilter || busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ deleted_slots: number; day_deleted: boolean }>(
+        `/admin/interviews/days/${slotDayFilter}`,
+        { method: "DELETE" }
+      );
+      if (res.deleted_slots === 0 && !res.day_deleted) {
+        setError("No unbooked slots could be removed for that day (booked slots are preserved).");
+      } else {
+        setSuccess(
+          `Deleted ${res.deleted_slots} unbooked slot(s)${res.day_deleted ? " and removed the empty day" : " (booked slots kept)"}.`
+        );
+        if (res.day_deleted) {
+          setSlotDayFilter("");
+        }
+        setSlotPage(1);
+      }
+      await loadAll(selectedCohortId || undefined);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete day's unbooked slots.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAllUnbookedSlots() {
+    if (busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      const qs = new URLSearchParams();
+      if (selectedCohortId) qs.set("cohort_id", selectedCohortId);
+      if (slotDayFilter) qs.set("day_id", slotDayFilter);
+      const query = qs.toString() ? `?${qs.toString()}` : "";
+      const res = await apiFetch<{ deleted_slots: number; deleted_days: number }>(
+        `/admin/interviews/slots/unbooked${query}`,
+        { method: "DELETE" }
+      );
+      setConfirmDeleteUnbookedOpen(false);
+      if (res.deleted_slots === 0 && res.deleted_days === 0) {
+        setSuccess("No unbooked slots found to delete (existing bookings are preserved).");
+      } else {
+        setSuccess(
+          `Deleted ${res.deleted_slots} unbooked slot(s) and ${res.deleted_days} empty day(s). Booked slots were preserved.`
+        );
+        if (slotDayFilter) {
+          setSlotDayFilter("");
+        }
+        setSlotPage(1);
+      }
+      await loadAll(selectedCohortId || undefined);
+    } catch (err) {
+      setConfirmDeleteUnbookedOpen(false);
+      setError(err instanceof ApiError ? err.message : "Failed to delete unbooked slots.");
     } finally {
       setBusy(false);
     }
@@ -413,6 +489,28 @@ export default function AdminSlotsPage() {
     }
   }
 
+  async function handleUpdateSlotMeetingLink(e: React.FormEvent) {
+    e.preventDefault();
+    if (!slotLinkId || busy) return;
+    setError("");
+    setSuccess("");
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/interviews/slots/${slotLinkId}`, {
+        method: "PATCH",
+        body: { meeting_join_url: slotLinkInput.trim() },
+      });
+      setSuccess("Slot meeting link updated (any confirmed booking on this slot was also synced).");
+      setSlotLinkId("");
+      setSlotLinkInput("");
+      await loadAll(selectedCohortId);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Invalid meeting URL.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleUpdateMeetingLink(e: React.FormEvent) {
     e.preventDefault();
     if (!linkBookingId || busy) return;
@@ -437,6 +535,7 @@ export default function AdminSlotsPage() {
 
   const slotTotalPages = Math.max(1, Math.ceil(slotTotal / 20));
   const bookingTotalPages = Math.max(1, Math.ceil(bookingTotal / 20));
+  const selectedCohort = cohorts.find((c) => c.id === selectedCohortId) || null;
 
   return (
     <div className="space-y-6">
@@ -529,19 +628,7 @@ export default function AdminSlotsPage() {
                   {bulkStartDate === bulkEndDate ? `${bulkStartDate} (1 day)` : `${bulkStartDate} to ${bulkEndDate}`}
                 </strong>
               </span>
-              <div className="inline-flex rounded-lg border border-white/15 bg-[#060C1D] p-0.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRangePreset("week");
-                    setBulkEndDate(addDaysYMD(bulkStartDate, 6));
-                  }}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    rangePreset === "week" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
-                  }`}
-                >
-                  1 Week (7 Days)
-                </button>
+              <div className="inline-flex flex-wrap rounded-lg border border-white/15 bg-[#060C1D] p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -553,6 +640,42 @@ export default function AdminSlotsPage() {
                   }`}
                 >
                   Single Day
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangePreset("week");
+                    setBulkEndDate(addDaysYMD(bulkStartDate, 6));
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    rangePreset === "week" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                  }`}
+                >
+                  7 Days
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangePreset("two_weeks");
+                    setBulkEndDate(addDaysYMD(bulkStartDate, 13));
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    rangePreset === "two_weeks" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                  }`}
+                >
+                  14 Days
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangePreset("month");
+                    setBulkEndDate(addDaysYMD(bulkStartDate, 29));
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    rangePreset === "month" ? "bg-brand text-white" : "text-fg-muted hover:text-white"
+                  }`}
+                >
+                  30 Days
                 </button>
               </div>
             </div>
@@ -758,9 +881,17 @@ export default function AdminSlotsPage() {
       {/* Slots Table */}
       <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-white">
-            Interview Slots ({slotTotal})
-          </h2>
+          <div>
+            <h2 className="text-lg font-bold text-white">
+              Interview Slots ({slotTotal})
+            </h2>
+            {selectedCohort && (
+              <p className="mt-0.5 text-xs text-fg-muted">
+                Batch: <strong className="text-white">{selectedCohort.name}</strong> ({selectedCohort.code})
+                {cohorts.length > 1 ? " · Switch batch in the top-right dropdown if needed" : ""}
+              </p>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-white/15 bg-[#060C1D] p-0.5 text-xs">
               <button
@@ -816,17 +947,40 @@ export default function AdminSlotsPage() {
                 </option>
               ))}
             </select>
-            {isAdmin && (
+            {isAdmin && slotDayFilter && (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 disabled={busy}
-                onClick={handleCleanupPastSlots}
-                title="Delete expired unbooked slots and empty past interview days from the database"
+                onClick={handleDeleteSelectedDay}
+                title="Delete all unbooked slots on the selected day"
               >
-                <Trash2 className="h-3.5 w-3.5" /> Clean Past Unbooked
+                <Trash2 className="h-3.5 w-3.5 text-rose-300" /> Delete Day&apos;s Unbooked
               </Button>
+            )}
+            {isAdmin && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={handleCleanupPastSlots}
+                  title="Delete expired past unbooked slots and empty past interview days"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Clean Past Unbooked
+                </Button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmDeleteUnbookedOpen(true)}
+                  title="Delete all unbooked slots (past and upcoming) while keeping booked slots"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete All Unbooked
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -845,6 +999,7 @@ export default function AdminSlotsPage() {
                     <th className="py-2 pr-3">Day &amp; Time</th>
                     <th className="py-2 pr-3">Duration</th>
                     <th className="py-2 pr-3">Interviewer</th>
+                    <th className="py-2 pr-3">Meeting Link</th>
                     <th className="py-2 pr-3">Occupancy</th>
                     <th className="py-2 pr-3">Status</th>
                     <th className="py-2 pr-3">Action</th>
@@ -864,30 +1019,58 @@ export default function AdminSlotsPage() {
                       <td className="py-2.5 pr-3">{s.duration_minutes} min</td>
                       <td className="py-2.5 pr-3">{s.interviewer_name || "Unassigned"}</td>
                       <td className="py-2.5 pr-3">
+                        {s.meeting_join_url ? (
+                          <a
+                            href={s.meeting_join_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-brand-cyan hover:underline"
+                          >
+                            Link <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <span className="text-fg-muted">Not set</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3">
                         {s.booked_count}/{s.capacity}
                         {s.candidate_name && <div className="text-brand-cyan">{s.candidate_name}</div>}
                       </td>
                       <td className="py-2.5 pr-3">{s.status}</td>
                       <td className="py-2.5 pr-3">
-                        {isAdmin && s.booked_count === 0 && s.status !== "cancelled" && (
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          {isAdmin && s.status !== "cancelled" && (
                             <button
                               type="button"
-                              onClick={() => handleToggleSlotBlock(s)}
-                              className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/10"
+                              onClick={() => {
+                                setSlotLinkId(s.id);
+                                setSlotLinkInput(s.meeting_join_url || "");
+                              }}
+                              className="rounded-lg border border-brand-cyan/30 bg-brand/15 px-2.5 py-1 text-[11px] text-brand-cyan hover:bg-brand/25"
                             >
-                              {s.status === "open" ? "Block" : "Unblock"}
+                              {s.meeting_join_url ? "Edit Link" : "Set Link"}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSlot(s)}
-                              aria-label="Delete unbooked slot"
-                              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        )}
+                          )}
+                          {isAdmin && s.booked_count === 0 && s.status !== "cancelled" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSlotBlock(s)}
+                                className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/10"
+                              >
+                                {s.status === "open" ? "Block" : "Unblock"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSlot(s)}
+                                aria-label="Delete unbooked slot"
+                                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -919,6 +1102,26 @@ export default function AdminSlotsPage() {
               </div>
             </div>
           </>
+        )}
+
+        {isAdmin && slotLinkId && (
+          <form onSubmit={handleUpdateSlotMeetingLink} className="mt-4 rounded-xl border border-brand-cyan/30 bg-[#060C1D] p-4 space-y-3">
+            <h3 className="text-sm font-bold text-white">Update Slot Meeting Link</h3>
+            <input
+              type="url"
+              aria-label="Slot Meeting Join URL"
+              value={slotLinkInput}
+              onChange={(e) => setSlotLinkInput(e.target.value)}
+              placeholder="https://meet.google.com/abc-defg-hij"
+              className="w-full rounded-xl border border-white/15 bg-[#0A132A] px-3 py-2 text-xs text-white"
+            />
+            <div className="flex items-center gap-3">
+              <Button type="submit" size="sm" disabled={busy}>Save Slot Link</Button>
+              <button type="button" onClick={() => setSlotLinkId("")} className="text-xs text-fg-muted hover:text-white">
+                Cancel
+              </button>
+            </div>
+          </form>
         )}
       </div>
 
@@ -1132,6 +1335,41 @@ export default function AdminSlotsPage() {
           </form>
         )}
       </div>
+
+      {isAdmin && confirmDeleteUnbookedOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-rose-500/40 bg-[#0A132A] p-6 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-rose-300">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <h3 className="text-base font-bold text-white">Delete All Unbooked Slots</h3>
+            </div>
+            <p className="text-xs leading-relaxed text-fg-muted">
+              This will permanently delete <strong className="text-white">all unbooked slots</strong> (including upcoming open/blocked slots)
+              {slotDayFilter ? " for the selected day" : selectedCohort ? ` for ${selectedCohort.name}` : ""}. Existing booked interviews are safely preserved.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmDeleteUnbookedOpen(false)}
+              >
+                Cancel
+              </Button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleDeleteAllUnbookedSlots}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Delete Unbooked Slots
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

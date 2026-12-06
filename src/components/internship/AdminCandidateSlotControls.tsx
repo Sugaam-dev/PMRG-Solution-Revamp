@@ -63,10 +63,21 @@ export function AdminCandidateSlotControls({
   const loadOptions = useCallback(async () => {
     try {
       const [sRes, stRes] = await Promise.all([
-        apiFetch<{ slots: OpenSlotOption[] }>(`/admin/interviews/slots?cohort_id=${cohortId}`),
+        apiFetch<{ slots: OpenSlotOption[]; total?: number }>(
+          `/admin/interviews/slots?cohort_id=${cohortId}&scope=open&page=1&page_size=500`
+        ),
         apiFetch<{ staff: StaffOption[] }>("/admin/interviews/staff"),
       ]);
-      const open = (sRes.slots || []).filter(
+      const allSlots = [...(sRes.slots || [])];
+      const total = sRes.total ?? allSlots.length;
+      for (let page = 2; allSlots.length < total; page++) {
+        const nextRes = await apiFetch<{ slots: OpenSlotOption[] }>(
+          `/admin/interviews/slots?cohort_id=${cohortId}&scope=open&page=${page}&page_size=500`
+        );
+        if (!nextRes.slots || nextRes.slots.length === 0) break;
+        allSlots.push(...nextRes.slots);
+      }
+      const open = allSlots.filter(
         (s) => s.status === "open" && s.booked_count < s.capacity && new Date(s.starts_at).getTime() > Date.now()
       );
       setSlots(open);

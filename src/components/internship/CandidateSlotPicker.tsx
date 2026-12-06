@@ -39,10 +39,12 @@ function formatDuration(mins: number): string {
 export function CandidateSlotPicker({
   slots,
   bookingBusyId,
+  cohortName,
   onBookSlot,
 }: {
   slots: CandidateSlotItem[];
   bookingBusyId: string;
+  cohortName?: string;
   onBookSlot: (slotId: string) => Promise<void>;
 }) {
   const days = useMemo(() => {
@@ -88,6 +90,11 @@ export function CandidateSlotPicker({
     });
   }, [activeDay, filter]);
 
+  const totalOpenSlots = useMemo(
+    () => days.reduce((sum, d) => sum + d.openCount, 0),
+    [days]
+  );
+
   if (days.length === 0) {
     return (
       <div className="rounded-xl border border-white/10 bg-[#060C1D] p-4 text-xs text-fg-muted">
@@ -107,7 +114,13 @@ export function CandidateSlotPicker({
             Select a {slotDuration === 60 ? "1-Hour" : `${slotDuration}-Min`} Interaction Slot
           </h3>
           <p className="text-xs text-fg-muted">
-            Faded slots are already reserved by other students
+            {cohortName ? (
+              <>
+                Batch: <strong className="text-white">{cohortName}</strong> ·{" "}
+              </>
+            ) : null}
+            Showing all {days.length} available day{days.length === 1 ? "" : "s"} ({totalOpenSlots} open slot
+            {totalOpenSlots === 1 ? "" : "s"}) · Faded slots are already reserved by other students
           </p>
         </div>
         <span className="rounded-full border border-brand-cyan/35 bg-brand/15 px-3 py-1 font-mono text-[11px] font-semibold text-brand-cyan">
@@ -115,8 +128,13 @@ export function CandidateSlotPicker({
         </span>
       </div>
 
-      {/* Horizontal Day Cards */}
-      <div className="flex gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 lg:grid-cols-7 sm:overflow-visible">
+      {/* All Admin-Created Day Cards */}
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7",
+          days.length > 14 && "max-h-[280px] overflow-y-auto pr-1"
+        )}
+      >
         {days.map((d) => {
           const active = d.dayId === activeDay?.dayId;
           const shortDay = d.dayLabel.slice(0, 3);
@@ -129,7 +147,7 @@ export function CandidateSlotPicker({
                 setFilter("all");
               }}
               className={cn(
-                "min-w-[104px] shrink-0 rounded-xl border p-3 text-left transition-all sm:min-w-0",
+                "w-full min-w-0 rounded-xl border p-3 text-left transition-all",
                 active
                   ? "border-brand-cyan bg-brand/15 shadow-[0_0_20px_rgba(56,189,248,0.18)]"
                   : "border-white/10 bg-[#060C1D] hover:border-white/25"

@@ -25,10 +25,11 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
     request,
   }) => {
     const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const alphaTag = suffix.replace(/[^a-z]/gi, "a");
     const candEmail = `e2e.cand.${suffix}@pmrg.test`;
-    const candName = `E2E Candidate ${suffix}`;
+    const candName = `EtoE Candidate ${alphaTag}`;
     const noAppEmail = `e2e.noapp.${suffix}@pmrg.test`;
-    const noAppName = `E2E NoApp ${suffix}`;
+    const noAppName = `EtoE NoApp ${alphaTag}`;
     const hrEmail = `e2e.hr.${suffix}@pmrg.test`;
 
     // 1. Seed a live programme/cohort/tracks via admin API (idempotent synthetic fixture)
@@ -94,6 +95,7 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
       data: {
         full_name: noAppName,
         email: noAppEmail,
+        phone: "+919876543211",
         password: "CandPassword!2026",
         date_of_birth: "2002-01-15",
         accepted_terms: true,
@@ -104,8 +106,9 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
 
     const hrReg = await request.post("/api/v1/auth/register", {
       data: {
-        full_name: `E2E HR ${suffix}`,
+        full_name: `EtoE HR ${alphaTag}`,
         email: hrEmail,
+        phone: "+919876543212",
         password: "HrPassword!2026",
         date_of_birth: "1995-05-10",
         accepted_terms: true,
@@ -133,17 +136,17 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
 
     // 3. Candidate registration: underage rejection -> eligible registration
     await page.goto("/register");
-    await page.getByLabel("Full Name").fill(candName);
-    await page.getByLabel("Personal Email Address").fill(candEmail);
-    await page.getByLabel("Date of Birth (18+ required)").fill("2012-01-01");
-    await page.getByLabel("Password (minimum 8 characters)").fill("CandPassword!2026");
+    await page.getByLabel(/Full Name/i).fill(candName);
+    await page.getByLabel(/Personal Email Address/i).fill(candEmail);
+    await page.getByLabel(/Date of Birth/i).fill("2012-01-01");
+    await page.getByLabel(/Password/i).fill("CandPassword!2026");
     await page.getByRole("checkbox", { name: /Programme Terms/i }).check();
     await page.getByRole("checkbox", { name: /Privacy Policy/i }).check();
+    await page.getByLabel(/Phone Number/i).fill("+919876543210");
     await page.getByRole("button", { name: /Register & Verify Email/i }).click();
-    await expect(page.getByText("Candidates must be at least 18 years old")).toBeVisible();
+    await expect(page.getByText("Candidates must be at least 18 years old").first()).toBeVisible();
 
-    await page.getByLabel("Date of Birth (18+ required)").fill("2002-05-10");
-    await page.getByLabel("Phone Number *").fill("+919876543210");
+    await page.getByLabel(/Date of Birth/i).fill("2002-05-10");
     await page.getByRole("button", { name: /Register & Verify Email/i }).click();
     await expect(page).toHaveURL(/\/verify-email/);
     await page.waitForTimeout(250);
@@ -161,10 +164,14 @@ test.describe("PMRG Internship Sprint A2.1 Browser E2E", () => {
 
     // 6. Profile completion + EICAR quarantine check + clean PDF upload
     await page.goto("/profile");
-    await page.getByLabel("Date of Birth (18+ required)").fill("2002-05-10");
+    await page.getByLabel(/Date of Birth/i).fill("2002-05-10");
     await page.getByLabel("City").fill("Bengaluru");
-    await page.getByLabel("College / University").fill("NIT Bengaluru");
-    await page.getByLabel("Degree / Branch").fill("B.Tech CSE");
+    await page.getByLabel(/College \/ University/i).click();
+    await page.getByRole("option", { name: /Others/i }).click();
+    await page.getByLabel(/Specify College \/ University Name/i).fill("NIT Bengaluru");
+    await page.getByLabel(/Degree \/ Branch/i).click();
+    await page.getByRole("option", { name: /Others/i }).click();
+    await page.getByLabel(/Specify Degree \/ Branch/i).fill("B.Tech CSE");
     await page.getByLabel("Graduation Year").fill("2026");
 
     // Upload EICAR first -> Quarantined

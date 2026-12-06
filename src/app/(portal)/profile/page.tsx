@@ -17,7 +17,14 @@ import {
 import { apiFetch, ApiError, uploadRawFile } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
-import PhoneInput, { isValidPhoneNumber, type Value as PhoneValue } from "react-phone-number-input";
+import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
+import {
+  COLLEGE_UNIVERSITY_OPTIONS,
+  DEGREE_BRANCH_OPTIONS,
+  OTHER_OPTION_VALUE,
+} from "@/lib/profile-options";
+import { getPhoneHint, validatePhone } from "@/lib/validation";
+import PhoneInput, { type Country, type Value as PhoneValue } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 
 type StoredFileMeta = {
@@ -89,10 +96,13 @@ export default function ProfilePage() {
     email: "",
   });
   const [phone, setPhone] = useState<PhoneValue | undefined>(undefined);
+  const [phoneCountry, setPhoneCountry] = useState<Country>("IN");
 
   const [dateOfBirth, setDateOfBirth] = useState("");
-  const [college, setCollege] = useState("");
-  const [degree, setDegree] = useState("");
+  const [collegeSelection, setCollegeSelection] = useState("");
+  const [customCollege, setCustomCollege] = useState("");
+  const [degreeSelection, setDegreeSelection] = useState("");
+  const [customDegree, setCustomDegree] = useState("");
   const [graduationYear, setGraduationYear] = useState(() => String(new Date().getFullYear()));
   const [city, setCity] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
@@ -122,8 +132,35 @@ export default function ProfilePage() {
         setInternCode(p.intern_code || "");
         const regDob = regRes.status === "fulfilled" ? regRes.value.candidate?.date_of_birth || "" : "";
         setDateOfBirth(p.date_of_birth ? String(p.date_of_birth).slice(0, 10) : regDob);
-        setCollege(p.college || "");
-        setDegree(p.degree || "");
+        const savedCollege = (p.college || "").trim();
+        const matchedCollege = COLLEGE_UNIVERSITY_OPTIONS.find(
+          (opt) => opt.toLowerCase() === savedCollege.toLowerCase()
+        );
+        if (matchedCollege) {
+          setCollegeSelection(matchedCollege);
+          setCustomCollege("");
+        } else if (savedCollege) {
+          setCollegeSelection(OTHER_OPTION_VALUE);
+          setCustomCollege(savedCollege);
+        } else {
+          setCollegeSelection("");
+          setCustomCollege("");
+        }
+
+        const savedDegree = (p.degree || "").trim();
+        const matchedDegree = DEGREE_BRANCH_OPTIONS.find(
+          (opt) => opt.toLowerCase() === savedDegree.toLowerCase()
+        );
+        if (matchedDegree) {
+          setDegreeSelection(matchedDegree);
+          setCustomDegree("");
+        } else if (savedDegree) {
+          setDegreeSelection(OTHER_OPTION_VALUE);
+          setCustomDegree(savedDegree);
+        } else {
+          setDegreeSelection("");
+          setCustomDegree("");
+        }
         setGraduationYear(p.graduation_year ? String(p.graduation_year) : String(new Date().getFullYear()));
         setCity(p.city || "");
         setGithubUrl(p.github_url || "");
@@ -161,13 +198,23 @@ export default function ProfilePage() {
     setError("");
     setSuccess("");
 
+    const resolvedCollege =
+      collegeSelection === OTHER_OPTION_VALUE ? customCollege.trim() : collegeSelection.trim();
+    const resolvedDegree =
+      degreeSelection === OTHER_OPTION_VALUE ? customDegree.trim() : degreeSelection.trim();
+
     const gradYr = Number(graduationYear);
-    if (!dateOfBirth || !college.trim() || !degree.trim() || !city.trim() || !Number.isFinite(gradYr)) {
-      setError("Date of birth, college, degree, graduation year, and city are required.");
+    if (!dateOfBirth || !resolvedCollege || !resolvedDegree || !city.trim() || !Number.isFinite(gradYr)) {
+      setError("Date of birth, college/university, degree/branch, graduation year, and city are required.");
       return;
     }
-    if (!phone || !isValidPhoneNumber(phone)) {
-      setError("Please enter a valid phone number.");
+    if (resolvedCollege.length < 2) {
+      setError("College / University name must be at least 2 characters.");
+      return;
+    }
+    const phoneErr = validatePhone(phone, phoneCountry);
+    if (phoneErr) {
+      setError(phoneErr);
       return;
     }
 
@@ -178,8 +225,8 @@ export default function ProfilePage() {
         body: {
           date_of_birth: dateOfBirth,
           phone,
-          college: college.trim(),
-          degree: degree.trim(),
+          college: resolvedCollege,
+          degree: resolvedDegree,
           graduation_year: gradYr,
           city: city.trim(),
           github_url: githubUrl.trim(),
@@ -398,12 +445,19 @@ export default function ProfilePage() {
               <PhoneInput
                 id="prof-phone"
                 defaultCountry="IN"
-                placeholder="+91 98765 43210"
+                limitMaxLength
+                placeholder={getPhoneHint(phoneCountry).exampleFormatted}
                 value={phone}
+                onCountryChange={(c) => {
+                  if (c) setPhoneCountry(c);
+                }}
                 onChange={setPhone}
                 className="pmrg-phone-input flex items-center gap-2 bg-transparent text-white"
               />
             </div>
+            {phone && validatePhone(phone, phoneCountry) && (
+              <p className="mt-1 text-[11px] text-rose-300">{validatePhone(phone, phoneCountry)}</p>
+            )}
           </div>
           <div>
             <label htmlFor="prof-dob" className="mb-1.5 block text-xs font-semibold text-fg-muted">
@@ -437,31 +491,43 @@ export default function ProfilePage() {
 
           <div>
             <label htmlFor="prof-college" className="mb-1.5 block text-xs font-semibold text-fg-muted">
-              College / University
+              College / University *
             </label>
-            <input
+            <SearchableDropdown
               id="prof-college"
-              type="text"
+              options={COLLEGE_UNIVERSITY_OPTIONS}
+              selectedOption={collegeSelection}
+              customValue={customCollege}
+              onSelectOption={setCollegeSelection}
+              onCustomValueChange={setCustomCollege}
+              placeholder="Select your college or university"
+              searchPlaceholder="Search college or university..."
+              otherLabel="Others (Enter your college / university)"
+              otherInputLabel="Specify College / University Name"
+              otherPlaceholder="Type your college or university name"
+              maxLength={200}
               required
-              value={college}
-              onChange={(e) => setCollege(e.target.value)}
-              placeholder="National Institute of Technology"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
 
           <div>
             <label htmlFor="prof-degree" className="mb-1.5 block text-xs font-semibold text-fg-muted">
-              Degree / Branch
+              Degree / Branch *
             </label>
-            <input
+            <SearchableDropdown
               id="prof-degree"
-              type="text"
+              options={DEGREE_BRANCH_OPTIONS}
+              selectedOption={degreeSelection}
+              customValue={customDegree}
+              onSelectOption={setDegreeSelection}
+              onCustomValueChange={setCustomDegree}
+              placeholder="Select your degree and branch"
+              searchPlaceholder="Search degree or branch (e.g. B.Tech, CSE, MCA)..."
+              otherLabel="Others (Enter your degree / branch)"
+              otherInputLabel="Specify Degree / Branch"
+              otherPlaceholder="Type your degree and branch"
+              maxLength={120}
               required
-              value={degree}
-              onChange={(e) => setDegree(e.target.value)}
-              placeholder="B.Tech Computer Science"
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white focus:border-brand-cyan focus:outline-none"
             />
           </div>
 

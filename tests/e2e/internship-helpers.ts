@@ -30,11 +30,11 @@ export async function registerVerifyAndSubmitCandidate(
 
   // Register via UI
   await page.goto("/register");
-  await page.getByLabel("Full Name").fill(fullName);
-  await page.getByLabel("Personal Email Address").fill(email);
-  await page.getByLabel("Date of Birth (18+ required)").fill("2001-06-15");
-  await page.getByLabel("Phone Number *").fill("+919876543210");
-  await page.getByLabel("Password (minimum 8 characters)").fill("CandPass!2026");
+  await page.getByLabel(/Full Name/i).fill(fullName);
+  await page.getByLabel(/Personal Email Address/i).fill(email);
+  await page.getByLabel(/Date of Birth/i).fill("2001-06-15");
+  await page.getByLabel(/Phone Number/i).fill("+919876543210");
+  await page.getByLabel(/Password/i).fill("CandPass!2026");
   await page.getByRole("checkbox", { name: /Programme Terms/i }).check();
   await page.getByRole("checkbox", { name: /Privacy Policy/i }).check();
   await page.getByRole("button", { name: /Register & Verify Email/i }).click();
@@ -50,10 +50,14 @@ export async function registerVerifyAndSubmitCandidate(
 
   // Complete profile + upload clean PDF
   await page.goto("/profile", { waitUntil: "domcontentloaded" });
-  await page.getByLabel("Date of Birth (18+ required)").fill("2001-06-15");
+  await page.getByLabel(/Date of Birth/i).fill("2001-06-15");
   await page.getByLabel("City").fill("Bengaluru");
-  await page.getByLabel("College / University").fill("NIT Synthetic");
-  await page.getByLabel("Degree / Branch").fill("B.Tech CS");
+  await page.getByLabel(/College \/ University/i).click();
+  await page.getByRole("option", { name: /Others/i }).click();
+  await page.getByLabel(/Specify College \/ University Name/i).fill("NIT Synthetic");
+  await page.getByLabel(/Degree \/ Branch/i).click();
+  await page.getByRole("option", { name: /Others/i }).click();
+  await page.getByLabel(/Specify Degree \/ Branch/i).fill("B.Tech CS");
   await page.getByLabel("Graduation Year").fill("2026");
 
   await page.locator('input[type="file"]').setInputFiles({

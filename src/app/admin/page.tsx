@@ -12,6 +12,7 @@ import {
   Lock,
   Search,
   ShieldAlert,
+  Trash2,
   UserCheck,
   X,
 } from "lucide-react";
@@ -248,6 +249,9 @@ export default function AdminRegistrationsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [docActionMsg, setDocActionMsg] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{ userId: string; fullName: string; email: string } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteFeedback, setDeleteFeedback] = useState<{ type: "ok" | "err"; message: string } | null>(null);
 
   const listAbortRef = useRef<AbortController | null>(null);
   const detailPanelRef = useRef<HTMLDivElement | null>(null);
@@ -376,6 +380,33 @@ export default function AdminRegistrationsPage() {
     }
   }
 
+  async function handleConfirmDeleteCandidate() {
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteFeedback(null);
+    try {
+      await apiFetch(`/admin/candidates/${deleteTarget.userId}`, { method: "DELETE" });
+      if (detail?.candidate.user_id === deleteTarget.userId) {
+        setDetail(null);
+        setInterviewDetail(null);
+      }
+      const deletedName = deleteTarget.fullName;
+      setDeleteTarget(null);
+      setDeleteFeedback({
+        type: "ok",
+        message: `Candidate "${deletedName}" deleted. Any booked interview slot and reserved batch seat were released.`,
+      });
+      await Promise.all([loadStats(), loadStudents()]);
+    } catch (err) {
+      setDeleteFeedback({
+        type: "err",
+        message: err instanceof ApiError ? err.message : "Failed to delete candidate.",
+      });
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
   const totalPages = listData ? Math.max(1, Math.ceil(listData.total / listData.page_size)) : 1;
 
   return (
@@ -391,6 +422,27 @@ export default function AdminRegistrationsPage() {
       </div>
 
       {/* Stats Summary */}
+      {deleteFeedback && (
+        <div
+          role={deleteFeedback.type === "err" ? "alert" : "status"}
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            deleteFeedback.type === "ok"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+              : "border-rose-500/40 bg-rose-500/10 text-rose-200"
+          }`}
+        >
+          <span>{deleteFeedback.message}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setDeleteFeedback(null)}
+            className="text-white/70 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {statsError && (
         <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
           {statsError}
@@ -646,9 +698,28 @@ export default function AdminRegistrationsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <Button type="button" variant="secondary" size="sm" onClick={() => openDetail(s)}>
-                          Inspect
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Button type="button" variant="secondary" size="sm" onClick={() => openDetail(s)}>
+                            Inspect
+                          </Button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              aria-label={`Delete candidate ${s.full_name}`}
+                              title="Delete candidate"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  userId: s.user_id,
+                                  fullName: s.full_name,
+                                  email: s.email,
+                                })
+                              }
+                              className="inline-flex items-center justify-center rounded-lg border border-rose-500/35 bg-rose-500/10 p-2 text-rose-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -699,17 +770,34 @@ export default function AdminRegistrationsPage() {
                 {detail?.candidate.full_name || "Loading..."}
               </h2>
             </div>
-            <button
-              type="button"
-              aria-label="Close detail panel"
-              onClick={() => {
-                setDetail(null);
-                setDetailError("");
-              }}
-              className="rounded-lg border border-white/15 p-1.5 text-fg-muted hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {isAdmin && detail && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeleteTarget({
+                      userId: detail.candidate.user_id,
+                      fullName: detail.candidate.full_name,
+                      email: detail.candidate.primary_email,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete Candidate
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Close detail panel"
+                onClick={() => {
+                  setDetail(null);
+                  setDetailError("");
+                }}
+                className="rounded-lg border border-white/15 p-1.5 text-fg-muted hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {detailLoading && (
@@ -1115,6 +1203,53 @@ export default function AdminRegistrationsPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm candidate deletion"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0A132A] p-6 text-white shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-300">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Delete Candidate?</h3>
+                <p className="mt-1 text-xs text-fg-muted">
+                  You are about to remove <strong className="text-white">{deleteTarget.fullName}</strong> (
+                  <span className="font-mono text-brand-cyan">{deleteTarget.email}</span>).
+                </p>
+              </div>
+            </div>
+            <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-fg-muted">
+              This will revoke portal access, release any confirmed interview slot and reserved batch seat, and remove the candidate from active registration lists.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={deleteBusy}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </Button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => void handleConfirmDeleteCandidate()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+              >
+                {deleteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                {deleteBusy ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
