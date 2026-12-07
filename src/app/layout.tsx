@@ -8,9 +8,9 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import ScrollProgress from "@/components/ui/ScrollProgress";
 import BackToTop from "@/components/shared/BackToTop";
-import CookieConsent from "@/components/shared/CookieConsent";
 import PageTransition from "@/components/animations/PageTransition";
 import ClickBurst from "@/components/animations/ClickBurst";
+import { AuthProvider } from "@/lib/auth-context";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -143,20 +143,19 @@ export default function RootLayout({
         <ClickBurst />
         <ScrollProgress />
 
-        <div className="relative flex min-h-screen flex-col">
-          <Header />
+        <AuthProvider>
+          <div className="relative flex min-h-screen flex-col">
+            <Header />
 
-          <PageTransition>
-            <main className="flex-1">{children}</main>
-          </PageTransition>
+            <PageTransition>
+              <main className="flex-1">{children}</main>
+            </PageTransition>
 
-          <Footer />
-        </div>
+            <Footer />
+          </div>
+        </AuthProvider>
 
         <BackToTop />
-
-        {/* Cookie banner */}
-        <CookieConsent />
       </body>
     </html>
   );

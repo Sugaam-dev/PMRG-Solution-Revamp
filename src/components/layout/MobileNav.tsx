@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { X, Search, ChevronDown } from "lucide-react";
-import { useState, useRef } from "react";
+import { X, Search, ChevronDown, LayoutDashboard } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
 import { NAV_ITEMS, COMPANY } from "@/lib/constants";
+import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { FacebookBrandIcon, InstagramBrandIcon, LinkedInBrandIcon, WhatsAppBrandIcon } from "./SocialBrandIcons";
@@ -29,10 +30,25 @@ function WhatsAppIcon({ className }: { className?: string }) {
 
 export default function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { session, isAdminOrHR, role } = useAuth();
+  const portalHref = isAdminOrHR ? "/admin" : role === "mentor" ? "/interviewer" : "/dashboard";
+  const portalLabel = isAdminOrHR ? "Go to Admin Portal" : role === "mentor" ? "Go to Interviewer" : "Go to Dashboard";
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [open]);
 
   const handleSearch = () => {
     if (searchOpen && searchQuery.trim()) {
@@ -120,7 +136,7 @@ export default function MobileNav({ open, onClose }: { open: boolean; onClose: (
             </AnimatePresence>
 
             <motion.nav
-              className="mt-8 flex flex-col gap-0.5 overflow-y-auto"
+              className="mt-8 flex flex-col gap-0.5 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
               variants={container}
               initial="hidden"
               animate="show"
@@ -183,6 +199,19 @@ export default function MobileNav({ open, onClose }: { open: boolean; onClose: (
                 </motion.div>
               ))}
             </motion.nav>
+
+            {session && (
+              <div className="mt-4">
+                <Link
+                  href={portalHref}
+                  onClick={onClose}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  {portalLabel}
+                </Link>
+              </div>
+            )}
 
             {/* Social icons row — replaces "Get Started" button */}
             <motion.div

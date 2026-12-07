@@ -87,6 +87,7 @@ export const NAV_ITEMS: NavItem[] = [
       { label: "Our Team", href: "/company/our-team", description: "Meet the people behind PMRG's technology, consulting and delivery.", icon: "Users" },
     ],
   },
+  { label: "Internship", href: "/internship" },
   { label: "Success Stories", href: "/success-stories" },
   { label: "Partnerships", href: "/partnerships" },
   { label: "Contact", href: "/contact" },

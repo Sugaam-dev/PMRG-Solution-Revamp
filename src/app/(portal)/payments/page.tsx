@@ -1,0 +1,170 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Script from "next/script";
+import { CreditCard } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { PaymentDetails } from "@/components/internship/PaymentDetails";
+import { apiFetch } from "@/lib/api-client";
+import { useLiveSync } from "@/lib/use-live-sync";
+import { money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
+
+type Checkout = { order_id: string; provider: string; payment_session_id?: string };
+type CashfreeFactory = (config: { mode: "sandbox" | "production" }) => {
+  checkout(config: { paymentSessionId: string; redirectTarget: "_self" }): Promise<unknown>;
+};
+
+export default function PaymentsPage() {
+  const [payments, setPayments] = useState<PaymentView[] | null>(null);
+  const [error, setError] = useState("");
+
+  const loadPayments = useCallback(async (silent = false) => {
+    try {
+      const { payments: list } = await apiFetch<{ payments: PaymentView[] }>("/student/payments");
+      setPayments(list);
+    } catch (error: unknown) {
+      if (!silent) setError(paymentError(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPayments(false);
+  }, [loadPayments]);
+
+  useLiveSync(() => loadPayments(true));
+
+  return (
+    <section className="space-y-5">
+      <div className="flex items-center gap-3">
+        <CreditCard className="h-6 w-6 text-brand-cyan" aria-hidden="true" />
+        <h1 className="text-2xl font-bold text-white">Admission payments</h1>
+      </div>
+      {error && <p role="alert" className="text-rose-300">{error}</p>}
+      {!payments && !error && <p role="status">Loading payment information…</p>}
+      {payments?.length === 0 && <p className="rounded-2xl border border-line bg-[#0A132A] p-5 text-fg-muted">Payment becomes available after final selection and seat reservation.</p>}
+      {payments?.map((payment) => <CandidatePayment key={payment.enrollment_id} initial={payment} />)}
+    </section>
+  );
+}
+
+function CandidatePayment({ initial }: { initial: PaymentView }) {
+  const [payment, setPayment] = useState(initial);
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [control, setControl] = useState("");
+  const [scenario, setScenario] = useState("success");
+  const [busy, setBusy] = useState(false);
+  const [sdkReady, setSdkReady] = useState(false);
+  const [error, setError] = useState("");
+  const url = `/student/payments/${payment.enrollment_id}`;
+  const cashfree = payment.provider === "cashfree_sandbox" || payment.provider === "cashfree_production";
+  const canPay = payment.status === "payable" || (payment.status === "verification_pending" && payment.order?.state === "creating");
+
+  useEffect(() => {
+    const order = new URLSearchParams(window.location.search).get("order_id");
+    if (order && order === initial.order?.id && initial.provider.startsWith("cashfree_")) {
+      apiFetch<PaymentView>(`${url}/reconcile`, { method: "POST", body: { order_id: order } })
+        .then(setPayment).catch((error: unknown) => setError(paymentError(error)));
+    }
+  }, [initial.order?.id, initial.provider, url]);
+
+  async function execute(work: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+    } catch (error) {
+      setError(paymentError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function start() {
+    void execute(async () => {
+      setConfirm(false);
+      const result = await apiFetch<Checkout>(`${url}/checkout`, { method: "POST" });
+      setPayment(await apiFetch<PaymentView>(url));
+      if (result.provider === "local_mock") {
+        setCheckout(result);
+        return;
+      }
+      const sdk = (window as Window & { Cashfree?: CashfreeFactory }).Cashfree;
+      if (!sdk || !result.payment_session_id) throw new Error("Cashfree checkout could not be opened. Check payment status before retrying.");
+      await sdk({ mode: result.provider === "cashfree_sandbox" ? "sandbox" : "production" })
+        .checkout({ paymentSessionId: result.payment_session_id, redirectTarget: "_self" });
+    });
+  }
+
+  function refresh() {
+    void execute(async () => {
+      const order = payment.order?.id;
+      setPayment(order
+        ? await apiFetch<PaymentView>(`${url}/reconcile`, { method: "POST", body: { order_id: order } })
+        : await apiFetch<PaymentView>(url));
+    });
+  }
+
+  return (
+    <article className="space-y-5 rounded-2xl border border-line bg-[#0A132A] p-5 text-white sm:p-8">
+      {cashfree && <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={() => setSdkReady(true)} onError={() => setError("Cashfree checkout could not be loaded.")} />}
+      <header>
+        <h2 className="text-lg font-bold">{payment.programme}</h2>
+        <p className="text-sm text-fg-muted">{payment.cohort}</p>
+        {payment.provider === "local_mock" && <p className="mt-2 text-sm text-amber-200">Local simulation · no money is collected</p>}
+      </header>
+      <PaymentDetails payment={payment} />
+      {error && <p className="text-sm text-rose-300" role="alert">{error}</p>}
+      {confirm && payment.obligation && (
+        <div className="space-y-3 rounded-xl border border-brand-cyan/40 p-4">
+          <p>Proceed with the one-time admission fee of <strong>{money(payment.obligation.amount_paise)}</strong>?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={busy} onClick={start}>Confirm and open checkout</Button>
+            <Button type="button" variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {checkout && (
+        <form className="space-y-3 rounded-xl border border-amber-400/40 bg-amber-400/5 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void execute(async () => {
+              const result = await apiFetch<PaymentView>(`${url}/mock-checkout`, {
+                method: "POST", headers: { "X-PMRG-Mock-Control": control },
+                body: { order_id: checkout.order_id, attempt_id: crypto.randomUUID(), scenario },
+              });
+              setPayment(result);
+              setCheckout(null);
+              setControl("");
+            });
+          }}>
+          <h3 className="font-bold text-amber-200">Local test checkout</h3>
+          <label className="block text-sm">Test control token
+            <input className={`mt-1 block w-full ${paymentField}`} type="password" required autoComplete="off" value={control} onChange={(event) => setControl(event.target.value)} />
+          </label>
+          <label className="block text-sm">Synthetic outcome
+            <select className={`mt-1 block ${paymentField}`} value={scenario} onChange={(event) => setScenario(event.target.value)}>
+              <option value="success">Successful payment</option>
+              <option value="failed">Failed payment</option>
+              <option value="pending">Pending payment</option>
+              <option value="success_without_webhook">Successful payment without webhook</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>Run local checkout</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => { setCheckout(null); setControl(""); }}>Close checkout</Button>
+          </div>
+        </form>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {canPay && !confirm && !checkout && (
+          <Button type="button" disabled={busy || (cashfree && !sdkReady)} onClick={() => setConfirm(true)}>
+            {payment.attempts.some((attempt) => attempt.status === "FAILED") ? "Retry payment" : "Proceed to payment"}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : "Refresh payment status"}</Button>
+      </div>
+    </article>
+  );
+}

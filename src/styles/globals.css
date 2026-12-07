@@ -108,6 +108,18 @@
     outline-offset: 2px;
     border-radius: 4px;
   }
+
+  /* Hide native up/down spinner arrows on all number inputs */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
 @layer components {
@@ -1045,4 +1057,55 @@
 
 .phone-country-error {
   color: #0f172a;
+}
+
+.pmrg-phone-input .PhoneInputInput {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.pmrg-phone-input .PhoneInputInput::placeholder {
+  color: #94a3b8;
+}
+
+.pmrg-phone-input .PhoneInputCountrySelect {
+  background: transparent;
+  color: #f8fafc;
+}
+
+.pmrg-phone-input .PhoneInputCountrySelect option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0 1000px #0f172a inset !important;
+  caret-color: #f8fafc;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.pmrg-phone-input input:-webkit-autofill,
+.pmrg-phone-input input:-webkit-autofill:hover,
+.pmrg-phone-input input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0 1000px #0f172a inset !important;
+}
+
+.section-light input:-webkit-autofill,
+.section-light input:-webkit-autofill:hover,
+.section-light input:-webkit-autofill:focus,
+.section-light-grey input:-webkit-autofill {
+  -webkit-text-fill-color: #0f172a !important;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  caret-color: #0f172a;
 }
