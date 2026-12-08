@@ -118,7 +118,12 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
       {error && <p className="text-sm text-rose-300" role="alert">{error}</p>}
       {confirm && payment.obligation && (
         <div className="space-y-3 rounded-xl border border-brand-cyan/40 p-4">
-          <p>Proceed with the one-time admission fee of <strong>{money(payment.obligation.amount_paise)}</strong>?</p>
+          <p>
+            Proceed with the one-time admission fee of <strong>{money(payment.obligation.amount_paise)}</strong>
+            {(payment.obligation.gst_amount_paise ?? 0) > 0 && payment.obligation.base_amount_paise !== undefined && (
+              <span className="text-fg-muted"> (Base {money(payment.obligation.base_amount_paise)} + 18% GST {money(payment.obligation.gst_amount_paise ?? 0)})</span>
+            )}?
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} onClick={start}>Confirm and open checkout</Button>
             <Button type="button" variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
