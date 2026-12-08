@@ -21,6 +21,9 @@ export type PaymentView = {
   can_activate: boolean;
   synthetic_refunds_enabled?: boolean;
   obligation?: {
+    base_amount_paise?: number;
+    gst_rate_bps?: number;
+    gst_amount_paise?: number;
     amount_paise: number;
     currency: string;
     available_at: string;
@@ -65,6 +68,26 @@ export function rupeesToPaise(value: string) {
     throw new Error("Enter an INR amount of at least ₹1 within the supported range.");
   }
   return amount;
+}
+
+export const DEFAULT_GST_RATE_BPS = 1800;
+
+export function calculateFeeWithGST(basePaise: number, gstRateBps = DEFAULT_GST_RATE_BPS) {
+  const base = BigInt(basePaise);
+  if (base <= BigInt(0) || gstRateBps <= 0) {
+    return { basePaise, gstPaise: 0, totalPaise: basePaise };
+  }
+  const rate = BigInt(gstRateBps);
+  const gst = (base * rate + BigInt(5000)) / BigInt(10000);
+  return {
+    basePaise: Number(base),
+    gstPaise: Number(gst),
+    totalPaise: Number(base + gst),
+  };
+}
+
+export function formatGstRate(gstRateBps = DEFAULT_GST_RATE_BPS) {
+  return gstRateBps % 100 === 0 ? `${gstRateBps / 100}%` : `${(gstRateBps / 100).toFixed(2)}%`;
 }
 
 export function paymentError(error: unknown) {

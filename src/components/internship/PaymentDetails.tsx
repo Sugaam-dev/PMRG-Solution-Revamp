@@ -1,10 +1,11 @@
 "use client";
 
-import { money, paymentLabels, type PaymentView } from "@/lib/payments";
+import { formatGstRate, money, paymentLabels, type PaymentView } from "@/lib/payments";
 
 export function PaymentDetails({ payment, admin = false }: { payment: PaymentView; admin?: boolean }) {
   const { obligation } = payment;
   const receiptPath = admin ? "/api/v1/admin/payments/receipts" : "/api/v1/student/payments/receipts";
+  const hasGst = Boolean(obligation && (obligation.gst_amount_paise ?? 0) > 0);
 
   return (
     <div className="space-y-4">
@@ -13,7 +14,13 @@ export function PaymentDetails({ payment, admin = false }: { payment: PaymentVie
         <div><dt className="text-fg-muted">Selection</dt><dd>{payment.selection || "Awaiting decision"}</dd></div>
         <div><dt className="text-fg-muted">Seat reservation</dt><dd className="capitalize">{payment.reservation || "Awaiting reservation"}</dd></div>
         {obligation && <>
-          <div><dt className="text-fg-muted">Admission fee</dt><dd>{money(obligation.amount_paise, obligation.currency)}</dd></div>
+          {hasGst && obligation.base_amount_paise !== undefined && (
+            <>
+              <div><dt className="text-fg-muted">Base admission fee</dt><dd>{money(obligation.base_amount_paise, obligation.currency)}</dd></div>
+              <div><dt className="text-fg-muted">GST ({formatGstRate(obligation.gst_rate_bps)})</dt><dd>{money(obligation.gst_amount_paise ?? 0, obligation.currency)}</dd></div>
+            </>
+          )}
+          <div><dt className="text-fg-muted">{hasGst ? "Final payable amount (incl. GST)" : "Admission fee"}</dt><dd className="font-semibold text-white">{money(obligation.amount_paise, obligation.currency)}</dd></div>
           <div><dt className="text-fg-muted">Payment deadline</dt><dd><time dateTime={obligation.deadline_at}>{new Date(obligation.deadline_at).toLocaleString()}</time></dd></div>
         </>}
         {payment.order && <div className="break-all"><dt className="text-fg-muted">Payment order</dt><dd>{payment.order.id} · {payment.order.state}</dd></div>}
