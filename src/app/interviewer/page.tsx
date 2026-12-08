@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
+import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 
 type StaffInterviewItem = {
   id: string;
@@ -321,6 +322,8 @@ export default function InterviewerPage() {
           </div>
         </div>
       )}
+
+      <ChangePasswordCard />
     </div>
   );
 }

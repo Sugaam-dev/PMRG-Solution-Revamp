@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { apiFetch, ApiError, checkSyncRevision, refreshAccessToken } from "@/lib/api-client";
+import { apiFetch, ApiError, checkSyncRevision, getLastSyncRevisionCheckAt, refreshAccessToken } from "@/lib/api-client";
 
 export type AuthUser = {
   id: string;
@@ -161,25 +161,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAAL2 = session?.aal === "aal2";
 
   // Keep the 15-minute access cookie renewed silently while a tab is open and verify
-  // stateless revocation on tab focus (0 DB queries unless session was revoked/deleted).
+  // stateless revocation on focus and every 10s while visible (0 DB queries unless revoked).
   useEffect(() => {
     if (!isAuthenticated || typeof window === "undefined") return;
-    const verifyActiveSession = () => {
+    const verifyActiveSession = (minGapMs: number) => {
       if (document.visibilityState === "hidden") return;
       const now = Date.now();
-      if (now - lastAuthProbeRef.current < 8000) return;
+      const lastProbe = Math.max(lastAuthProbeRef.current, getLastSyncRevisionCheckAt());
+      if (now - lastProbe < minGapMs) return;
       lastAuthProbeRef.current = now;
       void checkSyncRevision(null).catch(() => undefined);
     };
+    const onWake = () => verifyActiveSession(1500);
     const keepAliveId = window.setInterval(() => {
       void refreshAccessToken();
     }, 12 * 60 * 1000);
-    window.addEventListener("focus", verifyActiveSession);
-    document.addEventListener("visibilitychange", verifyActiveSession);
+    const sessionCheckId = window.setInterval(() => {
+      verifyActiveSession(9000);
+    }, 10 * 1000);
+    window.addEventListener("focus", onWake);
+    document.addEventListener("visibilitychange", onWake);
     return () => {
       window.clearInterval(keepAliveId);
-      window.removeEventListener("focus", verifyActiveSession);
-      document.removeEventListener("visibilitychange", verifyActiveSession);
+      window.clearInterval(sessionCheckId);
+      window.removeEventListener("focus", onWake);
+      document.removeEventListener("visibilitychange", onWake);
     };
   }, [isAuthenticated]);
 
