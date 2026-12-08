@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  Circle,
   Eye,
   EyeOff,
   Loader2,
@@ -21,6 +20,7 @@ import "react-phone-number-input/style.css";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
+import { getPasswordStrengthLabel, PasswordPolicyChecklist } from "@/components/auth/PasswordPolicyChecklist";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
@@ -102,7 +102,7 @@ function RegisterFormInner() {
     setSubmitting(true);
     let navigating = false;
     try {
-      await apiFetch("/auth/register", {
+      const regRes = await apiFetch<{ otp_sent?: boolean }>("/auth/register", {
         method: "POST",
         body: {
           full_name: fullName.trim(),
@@ -115,7 +115,8 @@ function RegisterFormInner() {
         },
       });
       navigating = true;
-      router.push(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+      const cooldownQS = regRes?.otp_sent === false ? "&cooldown=1" : "";
+      router.push(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}${cooldownQS}`);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -127,25 +128,7 @@ function RegisterFormInner() {
     }
   }
 
-  const strengthColor =
-    pwEval.score <= 2
-      ? "bg-rose-500"
-      : pwEval.score === 3
-      ? "bg-amber-400"
-      : pwEval.score === 4
-      ? "bg-sky-400"
-      : "bg-emerald-400";
-
-  const strengthLabel =
-    !password
-      ? ""
-      : pwEval.score <= 2
-      ? "Weak"
-      : pwEval.score === 3
-      ? "Fair"
-      : pwEval.score === 4
-      ? "Good"
-      : "Strong";
+  const strengthLabel = getPasswordStrengthLabel(pwEval, Boolean(password));
 
   return (
     <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
@@ -398,47 +381,11 @@ function RegisterFormInner() {
                 </button>
               </div>
 
-              {/* Strength bar & live password checklist */}
-              <div className="mt-2.5 space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={cn("h-full transition-all duration-200", strengthColor)}
-                    style={{ width: `${(pwEval.score / 5) * 100}%` }}
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 text-[11px] sm:grid-cols-2">
-                  {[
-                    { ok: pwEval.minLength, label: "At least 8 characters" },
-                    { ok: pwEval.hasUpper, label: "One uppercase letter (A–Z)" },
-                    { ok: pwEval.hasLower, label: "One lowercase letter (a–z)" },
-                    { ok: pwEval.hasDigit, label: "One number (0–9)" },
-                    { ok: pwEval.hasSpecial, label: "One special character (!@#$)" },
-                    { ok: pwEval.noSpaces, label: "No spaces", warnOnlyIfFailed: true },
-                  ].map((rule) => {
-                    if (rule.warnOnlyIfFailed && rule.ok) return null;
-                    return (
-                      <div
-                        key={rule.label}
-                        className={cn(
-                          "flex items-center gap-1.5",
-                          rule.ok
-                            ? "text-emerald-300"
-                            : showPasswordFeedback
-                            ? "text-rose-300"
-                            : "text-fg-subtle"
-                        )}
-                      >
-                        {rule.ok ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        ) : (
-                          <Circle className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                        )}
-                        <span>{rule.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <PasswordPolicyChecklist
+                evaluation={pwEval}
+                showFeedback={showPasswordFeedback}
+                className="mt-2.5"
+              />
             </div>
 
             <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-4">

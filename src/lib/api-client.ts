@@ -33,6 +33,11 @@ type ApiFetchOptions = Omit<RequestInit, "body"> & {
 };
 
 let inflightRefresh: Promise<boolean> | null = null;
+let lastSyncRevisionCheckAt = 0;
+
+export function getLastSyncRevisionCheckAt(): number {
+  return lastSyncRevisionCheckAt;
+}
 
 export async function refreshAccessToken(): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -72,6 +77,7 @@ export async function checkSyncRevision(
   if (typeof window === "undefined") {
     return { changed: false, etag: lastEtag };
   }
+  lastSyncRevisionCheckAt = Date.now();
   const headers = new Headers({ Accept: "application/json" });
   if (lastEtag) {
     headers.set("If-None-Match", lastEtag);

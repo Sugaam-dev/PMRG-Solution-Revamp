@@ -30,6 +30,11 @@ function VerifyEmailInner() {
     setHydrated(true);
     const qEmail = searchParams.get("email");
     if (qEmail) setEmail(qEmail);
+    if (searchParams.get("cooldown") === "1") {
+      setMessage(
+        "Your pending details were updated. Please enter the code sent in the last minute, or wait 60 seconds and click Resend."
+      );
+    }
   }, [searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -75,7 +80,9 @@ function VerifyEmailInner() {
         method: "POST",
         body: { email: email.trim().toLowerCase() },
       });
-      setMessage("If the account is pending verification, a new verification email has been sent.");
+      setMessage(
+        "If the account is pending verification (and no email was sent in the last 60 seconds), a new verification email has been sent."
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to resend verification email.");
     } finally {

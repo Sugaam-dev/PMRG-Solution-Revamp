@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ProgrammePaymentFee } from "@/components/internship/ProgrammePaymentFee";
 import { AdminTracksAndFAQs, type AdminTrackItem } from "@/components/internship/AdminTracksAndFAQs";
 import { AdminUsersPanel } from "@/components/internship/AdminUsersPanel";
+import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 
 type ProgrammeDTO = {
   id: string;
@@ -642,6 +643,8 @@ export default function AdminSettingsPage() {
       />
 
       <AdminUsersPanel onError={setError} onSuccess={setSuccess} />
+
+      <ChangePasswordCard />
     </div>
   );
 }

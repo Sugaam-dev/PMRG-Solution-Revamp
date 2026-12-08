@@ -19,6 +19,7 @@ import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { SearchableDropdown } from "@/components/ui/SearchableDropdown";
+import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import {
   COLLEGE_UNIVERSITY_OPTIONS,
   DEGREE_BRANCH_OPTIONS,
@@ -601,6 +602,8 @@ export default function ProfilePage() {
           </Button>
         </div>
       </form>
+
+      <ChangePasswordCard />
     </div>
   );
 }

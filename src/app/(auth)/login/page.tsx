@@ -38,8 +38,15 @@ function LoginInner() {
     setHydrated(true);
     const qEmail = searchParams.get("email");
     if (qEmail) setEmail(qEmail);
+    const pwFlag =
+      typeof window !== "undefined" && window.sessionStorage.getItem("pmrg_password_updated") === "1";
+    if (pwFlag && typeof window !== "undefined") {
+      window.sessionStorage.removeItem("pmrg_password_updated");
+    }
     if (searchParams.get("verified") === "1") {
       setInfo("Email verified! Please sign in with your password.");
+    } else if (searchParams.get("password_updated") === "1" || pwFlag) {
+      setInfo("Password updated! Please sign in with your new password.");
     }
   }, [searchParams]);
 
