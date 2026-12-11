@@ -19,6 +19,7 @@ export type PaymentView = {
   status: string;
   provider: string;
   can_activate: boolean;
+  can_reopen?: boolean;
   synthetic_refunds_enabled?: boolean;
   obligation?: {
     base_amount_paise?: number;
@@ -28,6 +29,7 @@ export type PaymentView = {
     currency: string;
     available_at: string;
     deadline_at: string;
+    duration_hours?: number;
     admission_paid_at: string | null;
   };
   order?: { id: string; provider_order_id: string | null; state: string };

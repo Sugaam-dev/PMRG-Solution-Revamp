@@ -61,6 +61,10 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
   const canPay = payment.status === "payable" || (payment.status === "verification_pending" && payment.order?.state === "creating");
 
   useEffect(() => {
+    setPayment(initial);
+  }, [initial]);
+
+  useEffect(() => {
     const order = new URLSearchParams(window.location.search).get("order_id");
     if (order && order === initial.order?.id && initial.provider.startsWith("cashfree_")) {
       apiFetch<PaymentView>(`${url}/reconcile`, { method: "POST", body: { order_id: order } })
@@ -115,6 +119,11 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
         {payment.provider === "local_mock" && <p className="mt-2 text-sm text-amber-200">Local simulation · no money is collected</p>}
       </header>
       <PaymentDetails payment={payment} />
+      {payment.status === "expired" && (
+        <p className="text-sm text-amber-200">
+          Your payment window has expired. If you already paid before the deadline, click <strong>Refresh payment status</strong>. Otherwise, contact admissions support to re-open your payment window.
+        </p>
+      )}
       {error && <p className="text-sm text-rose-300" role="alert">{error}</p>}
       {confirm && payment.obligation && (
         <div className="space-y-3 rounded-xl border border-brand-cyan/40 p-4">

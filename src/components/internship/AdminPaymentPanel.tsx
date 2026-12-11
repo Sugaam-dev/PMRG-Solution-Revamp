@@ -10,6 +10,8 @@ import { money, paymentError, paymentField, type PaymentView } from "@/lib/payme
 export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string; onChange?: () => void }) {
   const [payment, setPayment] = useState<PaymentView>();
   const [reason, setReason] = useState("");
+  const [reopenHours, setReopenHours] = useState("24");
+  const [reopenReason, setReopenReason] = useState("");
   const [refundAttempt, setRefundAttempt] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [control, setControl] = useState("");
@@ -21,9 +23,14 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
   const load = useCallback(async () => setPayment(await apiFetch<PaymentView>(base)), [base]);
 
   useEffect(() => { load().catch((error: unknown) => setError(paymentError(error))); }, [load]);
+  useEffect(() => {
+    if (payment?.obligation?.duration_hours && payment.obligation.duration_hours > 0) {
+      setReopenHours(String(payment.obligation.duration_hours));
+    }
+  }, [payment?.obligation?.duration_hours]);
 
   async function mutate(path: string, message: string, body?: unknown, headers?: HeadersInit) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setError("");
     setNotice("");
@@ -32,8 +39,10 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
       await load();
       setNotice(message);
       onChange?.();
+      return true;
     } catch (error) {
       setError(paymentError(error));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -62,6 +71,41 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
               void mutate(`${base}/activate`, "Payment window activated.");
             }
           }}>Activate payment window</Button>
+        )}
+        {payment.can_reopen && (
+          <form className="space-y-2 border-t border-white/10 pt-4" onSubmit={(event) => {
+            event.preventDefault();
+            const hours = Number.parseInt(reopenHours, 10);
+            if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
+              setError("Enter a duration between 1 and 720 hours.");
+              return;
+            }
+            if (window.confirm(`Re-open this candidate’s expired payment window for ${hours} hours?`)) {
+              void mutate(`${base}/reopen`, "Payment window re-opened.", {
+                duration_hours: hours,
+                reason: reopenReason,
+              }).then((ok) => {
+                if (ok) setReopenReason("");
+              });
+            }
+          }}>
+            <h4 className="font-semibold">Re-open expired payment window</h4>
+            <p className="text-sm text-fg-muted">Reconciles any prior order, sets a new payment deadline from now, and notifies the candidate.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="block text-sm">Window duration (hours)
+                <input type="number" required min={1} max={720} step={1} className={`mt-1 block w-full ${paymentField}`} value={reopenHours} onChange={(event) => setReopenHours(event.target.value)} />
+              </label>
+              <label className="block text-sm">Reason for re-opening
+                <input required maxLength={500} className={`mt-1 block w-full ${paymentField}`} value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} />
+              </label>
+            </div>
+            <Button type="submit" size="sm" disabled={busy}>Re-open payment window</Button>
+          </form>
+        )}
+        {payment.status === "expired" && !payment.can_reopen && payment.provider !== "disabled" && (
+          <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            This payment window has expired, but cannot be re-opened right now. Reconcile any pending order or verify the candidate’s reservation and phone details first.
+          </p>
         )}
         {payment.order && (
           <form className="space-y-2 border-t border-white/10 pt-4" onSubmit={(event) => {
