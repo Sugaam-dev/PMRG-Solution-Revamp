@@ -16,6 +16,7 @@ type CashfreeFactory = (config: { mode: "sandbox" | "production" }) => {
 
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<PaymentView[] | null>(null);
+  const [focusEnrollment, setFocusEnrollment] = useState("");
   const [error, setError] = useState("");
 
   const loadPayments = useCallback(async (silent = false) => {
@@ -28,6 +29,7 @@ export default function PaymentsPage() {
   }, []);
 
   useEffect(() => {
+    setFocusEnrollment(new URLSearchParams(window.location.search).get("enrollment") ?? "");
     void loadPayments(false);
   }, [loadPayments]);
 
@@ -42,12 +44,18 @@ export default function PaymentsPage() {
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {!payments && !error && <p role="status">Loading payment information…</p>}
       {payments?.length === 0 && <p className="rounded-2xl border border-line bg-[#0A132A] p-5 text-fg-muted">Payment becomes available after final selection and seat reservation.</p>}
-      {payments?.map((payment) => <CandidatePayment key={payment.enrollment_id} initial={payment} />)}
+      {payments?.map((payment) => (
+        <CandidatePayment
+          key={payment.enrollment_id}
+          initial={payment}
+          highlighted={focusEnrollment === payment.enrollment_id}
+        />
+      ))}
     </section>
   );
 }
 
-function CandidatePayment({ initial }: { initial: PaymentView }) {
+function CandidatePayment({ initial, highlighted = false }: { initial: PaymentView; highlighted?: boolean }) {
   const [payment, setPayment] = useState(initial);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -111,7 +119,7 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
   }
 
   return (
-    <article className="space-y-5 rounded-2xl border border-line bg-[#0A132A] p-5 text-white sm:p-8">
+    <article className={`space-y-5 rounded-2xl border bg-[#0A132A] p-5 text-white sm:p-8 ${highlighted ? "border-brand-cyan shadow-[0_0_24px_rgba(0,180,255,0.18)]" : "border-line"}`}>
       {cashfree && <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={() => setSdkReady(true)} onError={() => setError("Cashfree checkout could not be loaded.")} />}
       <header>
         <h2 className="text-lg font-bold">{payment.programme}</h2>
@@ -119,6 +127,11 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
         {payment.provider === "local_mock" && <p className="mt-2 text-sm text-amber-200">Local simulation · no money is collected</p>}
       </header>
       <PaymentDetails payment={payment} />
+      {payment.status === "cancelled" && (
+        <p className="text-sm text-amber-200">
+          Your previous payment link was cancelled by admissions. An updated payment link and invoice will appear here once generated.
+        </p>
+      )}
       {payment.status === "expired" && (
         <p className="text-sm text-amber-200">
           Your payment window has expired. If you already paid before the deadline, click <strong>Refresh payment status</strong>. Otherwise, contact admissions support to re-open your payment window.
@@ -128,7 +141,8 @@ function CandidatePayment({ initial }: { initial: PaymentView }) {
       {confirm && payment.obligation && (
         <div className="space-y-3 rounded-xl border border-brand-cyan/40 p-4">
           <p>
-            Proceed with the one-time admission fee of <strong>{money(payment.obligation.amount_paise)}</strong>
+            Proceed with <strong>{payment.obligation.installment_label || "admission fee"}</strong>
+            {payment.obligation.invoice_number ? ` (${payment.obligation.invoice_number})` : ""} of <strong>{money(payment.obligation.amount_paise)}</strong>
             {(payment.obligation.gst_amount_paise ?? 0) > 0 && payment.obligation.base_amount_paise !== undefined && (
               <span className="text-fg-muted"> (Base {money(payment.obligation.base_amount_paise)} + 18% GST {money(payment.obligation.gst_amount_paise ?? 0)})</span>
             )}?

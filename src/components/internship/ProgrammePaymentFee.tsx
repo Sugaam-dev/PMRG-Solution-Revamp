@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { apiFetch } from "@/lib/api-client";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
-import { calculateFeeWithGST, formatGstRate, money, paymentError, paymentField, rupeesToPaise } from "@/lib/payments";
+import { calculateFeeWithGST, defaultInstallmentBasePaise, formatGstRate, INSTALLMENT_PLANS, money, paymentError, paymentField, rupeesToPaise } from "@/lib/payments";
 
 type Fee = {
   id: string;
@@ -70,9 +70,9 @@ export function ProgrammePaymentFee({ programme, name }: { programme: string; na
       <p className={fees?.[0]?.active ? "text-fg-muted" : "text-amber-200"}>
         {fees === undefined ? "Loading admission fee…" : fees[0]?.active ? `Active admission fee · ${formatFeeSummary(fees[0])}` : "Admission fee is unconfigured or inactive."}
       </p>
-      <p className="text-fg-muted">Enter base fee in INR — the backend automatically adds 18% GST for the final payable price. Existing obligations keep their original fee.</p>
+      <p className="text-fg-muted">Enter the full 6-month base fee in INR — the backend automatically adds 18% GST and divides by 6 (1-month), 2 (3-month), or 1 (6-month) when generating payment links. Existing obligations keep their original fee.</p>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <label>Base admission fee in INR (excl. 18% GST)
+        <label>Full 6-month base fee in INR (excl. 18% GST)
           <input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className={`mt-1 block w-44 ${paymentField}`} />
         </label>
         <label className="inline-flex items-center gap-2 py-2">
@@ -81,9 +81,19 @@ export function ProgrammePaymentFee({ programme, name }: { programme: string; na
         <Button type="submit" size="sm" disabled={busy}>{busy ? "Saving…" : "Save admission fee"}</Button>
       </form>
       {preview && (
-        <p className="text-xs text-brand-cyan">
-          Preview after 18% GST: Base {money(preview.basePaise)} + GST (18%) {money(preview.gstPaise)} = <strong>Final payable {money(preview.totalPaise)}</strong>
-        </p>
+        <div className="space-y-1 text-xs text-brand-cyan">
+          <p>
+            Full 6-month preview after 18% GST: Base {money(preview.basePaise)} + GST (18%) {money(preview.gstPaise)} = <strong>Final payable {money(preview.totalPaise)}</strong>
+          </p>
+          <p className="text-fg-muted">
+            Per installment (incl. 18% GST):{" "}
+            {INSTALLMENT_PLANS.map((plan) => {
+              const instBase = defaultInstallmentBasePaise(preview.basePaise, plan.value);
+              const instCalc = calculateFeeWithGST(instBase);
+              return `${plan.shortLabel}: ${money(instCalc.totalPaise)}`;
+            }).join(" · ")}
+          </p>
+        </div>
       )}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {notice && <p role="status" className="text-emerald-300">{notice}</p>}

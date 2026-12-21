@@ -16,6 +16,12 @@ type Row = {
   cohort: string;
   amount_paise: number | null;
   deadline_at: string | null;
+  installment_plan?: string;
+  installment_number?: number;
+  installment_count?: number;
+  installment_label?: string;
+  invoice_number?: string;
+  installments_paid?: number;
   status: string;
 };
 type Stats = Record<string, number> & { gross_paise: string; refunded_paise: string; net_paise: string };
@@ -116,7 +122,7 @@ function Payments() {
         <label className="text-sm">Payment status
           <select name="status" className={`mt-1 block w-full ${paymentField}`}>
             <option value="">All</option>
-            {["fee_missing", "awaiting_activation", "unpaid", "verification_pending", "admitted", "review", "expired"].map((status) =>
+            {["fee_missing", "awaiting_activation", "unpaid", "verification_pending", "admitted", "cancelled", "review", "expired"].map((status) =>
               <option key={status} value={status}>{paymentLabels[status]}</option>)}
           </select>
         </label>
@@ -137,8 +143,21 @@ function Payments() {
             {rows.map((row) => <tr key={row.enrollment_id}>
               <td className="p-3 font-semibold">{row.candidate}</td>
               <td className="p-3">{row.programme}<span className="block text-xs text-fg-muted">{row.cohort}</span></td>
-              <td className="p-3">{row.amount_paise === null ? "—" : money(row.amount_paise)}</td>
-              <td className="p-3">{paymentLabels[row.status] ?? row.status}</td>
+              <td className="p-3">
+                {row.amount_paise === null ? "—" : money(row.amount_paise)}
+                {row.installment_label && (
+                  <span className="block text-xs text-fg-muted">
+                    {row.installment_label}
+                    {row.invoice_number ? ` · ${row.invoice_number}` : ""}
+                  </span>
+                )}
+              </td>
+              <td className="p-3">
+                {paymentLabels[row.status] ?? row.status}
+                {(row.installments_paid ?? 0) > 0 && (row.installment_count ?? 0) > 1 && (
+                  <span className="block text-xs text-emerald-300">Paid {row.installments_paid}/{row.installment_count}</span>
+                )}
+              </td>
               <td className="p-3"><button type="button" className="text-brand-cyan underline focus-visible:outline focus-visible:outline-2" aria-label={`View payment for ${row.candidate}`} onClick={() => setSelected(row.enrollment_id)}>View</button></td>
             </tr>)}
           </tbody>
