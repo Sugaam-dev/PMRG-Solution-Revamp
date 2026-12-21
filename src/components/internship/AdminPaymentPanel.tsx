@@ -1,17 +1,49 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PaymentDetails } from "@/components/internship/PaymentDetails";
 import { apiFetch } from "@/lib/api-client";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
-import { money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
+import {
+  calculateFeeWithGST,
+  defaultInstallmentBasePaise,
+  getInstallmentCount,
+  INSTALLMENT_PLANS,
+  money,
+  paiseToRupeesInput,
+  paymentError,
+  paymentField,
+  rupeesToPaise,
+  type InstallmentPlan,
+  type PaymentView,
+} from "@/lib/payments";
 
 export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string; onChange?: () => void }) {
   const [payment, setPayment] = useState<PaymentView>();
   const [reason, setReason] = useState("");
   const [reopenHours, setReopenHours] = useState("24");
   const [reopenReason, setReopenReason] = useState("");
+
+  // Generate / Activate payment link state
+  const [genPlan, setGenPlan] = useState<InstallmentPlan>("3_months");
+  const [genInstallmentNum, setGenInstallmentNum] = useState("1");
+  const [genPriceInr, setGenPriceInr] = useState("");
+  const [genHours, setGenHours] = useState("24");
+
+  // Cancel payment link state
+  const [cancelReason, setCancelReason] = useState("");
+
+  // Regenerate (change plan/price) state
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [regenPlan, setRegenPlan] = useState<InstallmentPlan>("3_months");
+  const [regenInstallmentNum, setRegenInstallmentNum] = useState("1");
+  const [regenPriceInr, setRegenPriceInr] = useState("");
+  const [regenHours, setRegenHours] = useState("24");
+  const [regenReason, setRegenReason] = useState("");
+
+  const [copiedLink, setCopiedLink] = useState(false);
   const [refundAttempt, setRefundAttempt] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [control, setControl] = useState("");
@@ -19,15 +51,68 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   useAutoDismiss(notice, () => setNotice(""));
+  useAutoDismiss(copiedLink ? "copied" : "", () => setCopiedLink(false));
+
   const base = `/admin/payments/${enrollment}`;
   const load = useCallback(async () => setPayment(await apiFetch<PaymentView>(base)), [base]);
 
   useEffect(() => { load().catch((error: unknown) => setError(paymentError(error))); }, [load]);
+
   useEffect(() => {
-    if (payment?.obligation?.duration_hours && payment.obligation.duration_hours > 0) {
+    if (!payment) return;
+    if (payment.obligation?.duration_hours && payment.obligation.duration_hours > 0) {
       setReopenHours(String(payment.obligation.duration_hours));
+      setRegenHours(String(payment.obligation.duration_hours));
+    } else if (payment.default_duration_hours && payment.default_duration_hours > 0) {
+      setGenHours(String(payment.default_duration_hours));
+      setRegenHours(String(payment.default_duration_hours));
     }
-  }, [payment?.obligation?.duration_hours]);
+
+    const defaultPlan: InstallmentPlan =
+      payment.obligation?.installment_plan === "1_month" ||
+      payment.obligation?.installment_plan === "3_months" ||
+      payment.obligation?.installment_plan === "6_months"
+        ? payment.obligation.installment_plan
+        : "3_months";
+    setGenPlan(defaultPlan);
+    setRegenPlan(defaultPlan);
+
+    const nextNum = payment.next_installment_number ?? 1;
+    setGenInstallmentNum(String(Math.min(nextNum, getInstallmentCount(defaultPlan))));
+    setRegenInstallmentNum(String(Math.min(nextNum, getInstallmentCount(defaultPlan))));
+
+    if (payment.programme_fee?.base_amount_paise) {
+      const defGenPaise = defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, defaultPlan);
+      setGenPriceInr(paiseToRupeesInput(defGenPaise));
+      const regenBasePaise = payment.obligation?.base_amount_paise ?? defGenPaise;
+      setRegenPriceInr(paiseToRupeesInput(regenBasePaise));
+    }
+  }, [payment]);
+
+  function handlePlanSelect(mode: "gen" | "regen", plan: InstallmentPlan) {
+    const count = getInstallmentCount(plan);
+    const nextNum = Math.min(Math.max(1, payment?.next_installment_number ?? 1), count);
+    const progBase = payment?.programme_fee?.base_amount_paise;
+    const defaultInr = progBase ? paiseToRupeesInput(defaultInstallmentBasePaise(progBase, plan)) : "";
+    if (mode === "gen") {
+      setGenPlan(plan);
+      setGenInstallmentNum(String(nextNum));
+      if (defaultInr) setGenPriceInr(defaultInr);
+    } else {
+      setRegenPlan(plan);
+      setRegenInstallmentNum(String(nextNum));
+      if (defaultInr) setRegenPriceInr(defaultInr);
+    }
+  }
+
+  function computeGstPreview(priceInr: string) {
+    if (!priceInr.trim()) return null;
+    try {
+      return calculateFeeWithGST(rupeesToPaise(priceInr.trim()));
+    } catch {
+      return null;
+    }
+  }
 
   async function mutate(path: string, message: string, body?: unknown, headers?: HeadersInit) {
     if (busy) return false;
@@ -48,30 +133,348 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
     }
   }
 
+  const genPreview = computeGstPreview(genPriceInr);
+  const regenPreview = computeGstPreview(regenPriceInr);
+  const fullPaymentLink =
+    payment?.payment_link && typeof window !== "undefined"
+      ? payment.payment_link.startsWith("http")
+        ? payment.payment_link
+        : `${window.location.origin}${payment.payment_link}`
+      : payment?.payment_link ?? "";
+
   const successes = payment?.attempts.filter((a) => a.status === "SUCCESS" && a.currency === "INR") ?? [];
   const refundable = successes.find((a) => a.id === refundAttempt);
 
   return (
     <section className="space-y-4 rounded-xl border border-white/15 bg-[#0A132A] p-5 text-white">
-      <h3 className="text-lg font-bold">Candidate payment</h3>
+      <h3 className="text-lg font-bold">Candidate payment &amp; payment link</h3>
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
       {!payment && !error && <p role="status">Loading payment record…</p>}
       {payment && <>
         <p className="text-sm text-fg-muted">{payment.programme} · {payment.cohort}</p>
         <PaymentDetails payment={payment} admin />
-        {payment.provider === "disabled" && !payment.can_activate && (
-          <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-            Payment gateway is currently disabled (<code>PAYMENT_PROVIDER=disabled</code> in backend <code>.env</code>). Configure <code>cashfree_sandbox</code> or <code>cashfree_production</code> credentials in the backend environment to enable the <strong>Activate payment window</strong> button.
+
+        {fullPaymentLink && payment.obligation?.status === "active" && (
+          <div className="space-y-2 rounded-xl border border-brand-cyan/35 bg-brand/10 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-brand-cyan">
+                Active payment link · {payment.obligation.installment_label} ({payment.obligation.invoice_number})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(fullPaymentLink);
+                  setCopiedLink(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-cyan/40 bg-[#0A132A] px-2.5 py-1 font-semibold text-white hover:border-brand-cyan"
+              >
+                {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-brand-cyan" />}
+                {copiedLink ? "Copied" : "Copy link"}
+              </button>
+            </div>
+            <p className="break-all font-mono text-[11px] text-fg-muted">{fullPaymentLink}</p>
           </div>
         )}
-        {payment.can_activate && (
-          <Button type="button" disabled={busy} onClick={() => {
-            if (window.confirm("Activate this candidate’s payment window using the current programme fee and batch duration?")) {
-              void mutate(`${base}/activate`, "Payment window activated.");
-            }
-          }}>Activate payment window</Button>
+
+        {payment.provider === "disabled" && !payment.can_activate && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+            Payment gateway is currently disabled (<code>PAYMENT_PROVIDER=disabled</code> in backend <code>.env</code>). Configure <code>cashfree_sandbox</code> or <code>cashfree_production</code> credentials in the backend environment to enable payment links.
+          </div>
         )}
+
+        {payment.can_activate && (
+          <form
+            className="space-y-3 rounded-xl border border-white/15 bg-white/[0.02] p-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setError("");
+              const hours = Number.parseInt(genHours, 10);
+              const instNum = Number.parseInt(genInstallmentNum, 10);
+              if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
+                setError("Enter link validity between 1 and 720 hours.");
+                return;
+              }
+              let basePaise: number;
+              try {
+                basePaise = rupeesToPaise(genPriceInr.trim());
+              } catch (err) {
+                setError(paymentError(err));
+                return;
+              }
+              const calc = calculateFeeWithGST(basePaise);
+              if (!window.confirm(
+                `Generate payment link for ${INSTALLMENT_PLANS.find((p) => p.value === genPlan)?.label}, Installment #${instNum}?\nBase: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = Total: ${money(calc.totalPaise)}`
+              )) return;
+              void mutate(`${base}/activate`, "Payment link generated and candidate notified.", {
+                installment_plan: genPlan,
+                installment_number: instNum,
+                base_amount_paise: basePaise,
+                duration_hours: hours,
+              });
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold">
+                {(payment.installments_paid ?? 0) > 0
+                  ? `Generate next installment payment link (Paid: ${payment.installments_paid})`
+                  : "Generate payment link"}
+              </h4>
+              {payment.programme_fee && (
+                <span className="text-xs text-fg-muted">
+                  Programme 6-month base fee: {money(payment.programme_fee.base_amount_paise)}
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              {INSTALLMENT_PLANS.map((plan) => (
+                <button
+                  key={plan.value}
+                  type="button"
+                  onClick={() => handlePlanSelect("gen", plan.value)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    genPlan === plan.value
+                      ? "border-brand-cyan bg-brand/20 text-white"
+                      : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                  }`}
+                >
+                  <span className="block font-semibold">{plan.label}</span>
+                  {payment.programme_fee && (
+                    <span className="mt-0.5 block text-[11px] opacity-80">
+                      Default base: {money(defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, plan.value))}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block text-sm">Installment number
+                <select
+                  className={`mt-1 block w-full ${paymentField}`}
+                  value={genInstallmentNum}
+                  onChange={(event) => setGenInstallmentNum(event.target.value)}
+                >
+                  {Array.from({ length: getInstallmentCount(genPlan) }, (_, idx) => idx + 1).map((n) => (
+                    <option key={n} value={String(n)}>Installment {n} of {getInstallmentCount(genPlan)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">Base price (INR, excl. 18% GST)
+                <input
+                  required
+                  inputMode="decimal"
+                  className={`mt-1 block w-full ${paymentField}`}
+                  value={genPriceInr}
+                  onChange={(event) => setGenPriceInr(event.target.value)}
+                />
+              </label>
+              <label className="block text-sm">Link validity (hours)
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={720}
+                  className={`mt-1 block w-full ${paymentField}`}
+                  value={genHours}
+                  onChange={(event) => setGenHours(event.target.value)}
+                />
+              </label>
+            </div>
+
+            {genPreview && (
+              <p className="text-xs text-brand-cyan">
+                Invoice preview: Base {money(genPreview.basePaise)} + 18% GST {money(genPreview.gstPaise)} ={" "}
+                <strong>Total Payable {money(genPreview.totalPaise)}</strong>
+              </p>
+            )}
+            <Button type="submit" size="sm" disabled={busy}>
+              {busy ? "Generating…" : "Generate payment link"}
+            </Button>
+          </form>
+        )}
+
+        {(payment.can_cancel || payment.can_regenerate) && (
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <div className="flex flex-wrap gap-2">
+              {payment.can_regenerate && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setRegenOpen((prev) => !prev)}
+                >
+                  {regenOpen
+                    ? "Hide regenerate form"
+                    : payment.can_cancel
+                    ? "Change plan / price & regenerate link"
+                    : "Regenerate payment link"}
+                </Button>
+              )}
+            </div>
+
+            {regenOpen && payment.can_regenerate && (
+              <form
+                className="space-y-3 rounded-xl border border-brand-cyan/35 bg-brand/5 p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setError("");
+                  const hours = Number.parseInt(regenHours, 10);
+                  const instNum = Number.parseInt(regenInstallmentNum, 10);
+                  if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
+                    setError("Enter link validity between 1 and 720 hours.");
+                    return;
+                  }
+                  if (payment.can_cancel && !regenReason.trim()) {
+                    setError("Enter a reason for cancelling & regenerating the link.");
+                    return;
+                  }
+                  let basePaise: number;
+                  try {
+                    basePaise = rupeesToPaise(regenPriceInr.trim());
+                  } catch (err) {
+                    setError(paymentError(err));
+                    return;
+                  }
+                  const calc = calculateFeeWithGST(basePaise);
+                  if (!window.confirm(
+                    `${payment.can_cancel ? "Cancel the active unpaid link and regenerate" : "Regenerate"} for ${INSTALLMENT_PLANS.find((p) => p.value === regenPlan)?.label} (Installment #${instNum})?\nNew Base: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = New Total: ${money(calc.totalPaise)}`
+                  )) return;
+                  void mutate(`${base}/regenerate`, "Payment link regenerated and invoice updated.", {
+                    installment_plan: regenPlan,
+                    installment_number: instNum,
+                    base_amount_paise: basePaise,
+                    duration_hours: hours,
+                    reason: regenReason.trim() || "Regenerated payment link",
+                  }).then((ok) => {
+                    if (ok) {
+                      setRegenReason("");
+                      setRegenOpen(false);
+                    }
+                  });
+                }}
+              >
+                <h4 className="font-semibold text-brand-cyan">
+                  {payment.can_cancel ? "Cancel current link & regenerate with new plan / price" : "Regenerate payment link"}
+                </h4>
+                <p className="text-xs text-fg-muted">
+                  Switching the installment option auto-calculates the default base price, or edit the base price directly — 18% GST and the invoice update automatically.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {INSTALLMENT_PLANS.map((plan) => (
+                    <button
+                      key={plan.value}
+                      type="button"
+                      onClick={() => handlePlanSelect("regen", plan.value)}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                        regenPlan === plan.value
+                          ? "border-brand-cyan bg-brand/20 text-white"
+                          : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                      }`}
+                    >
+                      <span className="block font-semibold">{plan.label}</span>
+                      {payment.programme_fee && (
+                        <span className="mt-0.5 block text-[11px] opacity-80">
+                          Default base: {money(defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, plan.value))}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="block text-sm">Installment number
+                    <select
+                      className={`mt-1 block w-full ${paymentField}`}
+                      value={regenInstallmentNum}
+                      onChange={(event) => setRegenInstallmentNum(event.target.value)}
+                    >
+                      {Array.from({ length: getInstallmentCount(regenPlan) }, (_, idx) => idx + 1).map((n) => (
+                        <option key={n} value={String(n)}>Installment {n} of {getInstallmentCount(regenPlan)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm">New base price (INR, excl. 18% GST)
+                    <input
+                      required
+                      inputMode="decimal"
+                      className={`mt-1 block w-full ${paymentField}`}
+                      value={regenPriceInr}
+                      onChange={(event) => setRegenPriceInr(event.target.value)}
+                    />
+                  </label>
+                  <label className="block text-sm">Link validity (hours)
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={720}
+                      className={`mt-1 block w-full ${paymentField}`}
+                      value={regenHours}
+                      onChange={(event) => setRegenHours(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="block text-sm">Reason for change
+                  <input
+                    required={payment.can_cancel}
+                    maxLength={500}
+                    placeholder="e.g. Switched from 1-month to 3-month installment plan and revised price"
+                    className={`mt-1 block w-full ${paymentField}`}
+                    value={regenReason}
+                    onChange={(event) => setRegenReason(event.target.value)}
+                  />
+                </label>
+                {regenPreview && (
+                  <p className="text-xs text-brand-cyan">
+                    Updated invoice preview: Base {money(regenPreview.basePaise)} + 18% GST {money(regenPreview.gstPaise)} ={" "}
+                    <strong>Total Payable {money(regenPreview.totalPaise)}</strong>
+                  </p>
+                )}
+                <Button type="submit" size="sm" disabled={busy}>
+                  {busy ? "Updating…" : payment.can_cancel ? "Cancel & regenerate link" : "Regenerate payment link"}
+                </Button>
+              </form>
+            )}
+
+            {payment.can_cancel && (
+              <form
+                className="space-y-2 rounded-xl border border-rose-400/30 bg-rose-500/5 p-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!cancelReason.trim()) {
+                    setError("Enter a reason to cancel the payment link.");
+                    return;
+                  }
+                  if (window.confirm("Cancel the active unpaid payment link? The candidate will no longer be able to pay against it until you generate a new link.")) {
+                    void mutate(`${base}/cancel`, "Payment link cancelled.", { reason: cancelReason.trim() }).then((ok) => {
+                      if (ok) setCancelReason("");
+                    });
+                  }
+                }}
+              >
+                <h4 className="text-sm font-semibold text-rose-200">Cancel active payment link</h4>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="min-w-[220px] flex-1 text-xs">Cancellation reason
+                    <input
+                      required
+                      maxLength={500}
+                      placeholder="e.g. Incorrect installment plan selected"
+                      className={`mt-1 block w-full ${paymentField}`}
+                      value={cancelReason}
+                      onChange={(event) => setCancelReason(event.target.value)}
+                    />
+                  </label>
+                  <Button type="submit" size="sm" variant="secondary" disabled={busy}>
+                    Cancel payment link
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
         {payment.can_reopen && (
           <form className="space-y-2 border-t border-white/10 pt-4" onSubmit={(event) => {
             event.preventDefault();

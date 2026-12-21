@@ -1,3 +1,17 @@
+export type InstallmentPlan = "1_month" | "3_months" | "6_months";
+
+export const INSTALLMENT_PLANS: Array<{
+  value: InstallmentPlan;
+  label: string;
+  shortLabel: string;
+  count: number;
+  intervalMonths: number;
+}> = [
+  { value: "1_month", label: "1 Month (6 installments)", shortLabel: "1 Month · 6 inst.", count: 6, intervalMonths: 1 },
+  { value: "3_months", label: "3 Months (2 installments)", shortLabel: "3 Months · 2 inst.", count: 2, intervalMonths: 3 },
+  { value: "6_months", label: "6 Months (1 installment)", shortLabel: "6 Months · 1 inst.", count: 1, intervalMonths: 6 },
+];
+
 export type PaymentAttempt = {
   id: string;
   merchant_order_id: string;
@@ -10,8 +24,43 @@ export type PaymentAttempt = {
   completed_at: string | null;
 };
 
+export type PaymentObligation = {
+  id: string;
+  base_amount_paise?: number;
+  gst_rate_bps?: number;
+  gst_amount_paise?: number;
+  amount_paise: number;
+  currency: string;
+  available_at: string;
+  deadline_at: string;
+  duration_hours?: number;
+  admission_paid_at: string | null;
+  status?: "active" | "paid" | "cancelled";
+  installment_plan?: InstallmentPlan;
+  installment_number?: number;
+  installment_count?: number;
+  installment_label?: string;
+  invoice_number?: string;
+  price_overridden?: boolean;
+  payment_link?: string;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
+  created_at?: string;
+};
+
+export type ProgrammeFeeSummary = {
+  id: string;
+  version: number;
+  base_amount_paise: number;
+  gst_rate_bps: number;
+  gst_amount_paise: number;
+  amount_paise: number;
+  active: boolean;
+};
+
 export type PaymentView = {
   enrollment_id: string;
+  programme_id?: string;
   programme: string;
   cohort: string;
   selection: string;
@@ -20,18 +69,16 @@ export type PaymentView = {
   provider: string;
   can_activate: boolean;
   can_reopen?: boolean;
+  can_cancel?: boolean;
+  can_regenerate?: boolean;
+  payment_link?: string;
+  installments_paid?: number;
+  next_installment_number?: number;
+  default_duration_hours?: number;
+  programme_fee?: ProgrammeFeeSummary;
   synthetic_refunds_enabled?: boolean;
-  obligation?: {
-    base_amount_paise?: number;
-    gst_rate_bps?: number;
-    gst_amount_paise?: number;
-    amount_paise: number;
-    currency: string;
-    available_at: string;
-    deadline_at: string;
-    duration_hours?: number;
-    admission_paid_at: string | null;
-  };
+  obligation?: PaymentObligation;
+  obligations?: PaymentObligation[];
   order?: { id: string; provider_order_id: string | null; state: string };
   attempts: PaymentAttempt[];
   refunds: { id: string; attempt_id: string; amount_paise: number; state: string }[];
@@ -41,15 +88,37 @@ export type PaymentView = {
 export const paymentLabels: Record<string, string> = {
   unavailable: "Payment not yet available",
   fee_missing: "Payment not yet available · programme fee unconfigured",
-  awaiting_activation: "Awaiting payment activation",
-  payable: "Payment available",
+  awaiting_activation: "Awaiting payment link",
+  payable: "Payment link active",
   unpaid: "Unpaid",
   verification_pending: "Payment verification pending",
   admitted: "Admission payment complete",
+  cancelled: "Payment link cancelled",
   review: "Payment requires review",
   expired: "Payment window expired",
   provider_unavailable: "Payment provider unavailable",
 };
+
+export function formatInstallmentPlan(plan?: string | null): string {
+  const match = INSTALLMENT_PLANS.find((item) => item.value === plan);
+  return match ? match.label : "Standard Plan";
+}
+
+export function getInstallmentCount(plan: InstallmentPlan): number {
+  return INSTALLMENT_PLANS.find((item) => item.value === plan)?.count ?? 1;
+}
+
+export function defaultInstallmentBasePaise(programmeBasePaise: number, plan: InstallmentPlan): number {
+  const count = getInstallmentCount(plan);
+  if (count <= 1) return programmeBasePaise;
+  return Math.floor((programmeBasePaise + Math.floor(count / 2)) / count);
+}
+
+export function paiseToRupeesInput(paise: number): string {
+  const whole = Math.floor(paise / 100);
+  const frac = paise % 100;
+  return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, "0")}`;
+}
 
 export function money(paise: number | string, currency = "INR") {
   const amount = BigInt(paise);
