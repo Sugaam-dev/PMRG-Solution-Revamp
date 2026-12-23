@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Trash2,
   UserCheck,
+  UserPlus,
   X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
@@ -21,6 +22,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
+import { AdminAddStudentModal } from "@/components/internship/AdminAddStudentModal";
 import { AdminCandidateSlotControls } from "@/components/internship/AdminCandidateSlotControls";
 import { AdminPaymentPanel } from "@/components/internship/AdminPaymentPanel";
 
@@ -202,6 +204,7 @@ type EnrollmentInterviewDetail = {
   } | null;
   selection_decision?: {
     decision: string;
+    selection_source?: string;
     decision_notes?: string | null;
     decided_by_name: string;
     decided_at: string;
@@ -259,6 +262,7 @@ export default function AdminRegistrationsPage() {
   } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFeedback, setDeleteFeedback] = useState<{ type: "ok" | "err"; message: string } | null>(null);
+  const [showAddStudent, setShowAddStudent] = useState(false);
 
   const listAbortRef = useRef<AbortController | null>(null);
   const detailPanelRef = useRef<HTMLDivElement | null>(null);
@@ -326,7 +330,7 @@ export default function AdminRegistrationsPage() {
     async () => {
       await Promise.all([loadStats(true), loadStudents(true)]);
     },
-    { pauseWhen: decisionBusy || evalBusy || deleteBusy || Boolean(deleteTarget) }
+    { pauseWhen: decisionBusy || evalBusy || deleteBusy || Boolean(deleteTarget) || showAddStudent }
   );
 
   function clearFilters() {
@@ -431,14 +435,21 @@ export default function AdminRegistrationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-line bg-[#0A132A] p-6">
-        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
-          Admin Registration Management
-        </span>
-        <h1 className="mt-1 text-2xl font-bold text-white">Candidate Registrations &amp; Applications</h1>
-        <p className="mt-1 text-xs text-fg-muted">
-          Click any candidate row to view their resume, confirm or change their interview slot, record selection, and activate payment.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-[#0A132A] p-6">
+        <div>
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-brand-cyan">
+            Admin Registration Management
+          </span>
+          <h1 className="mt-1 text-2xl font-bold text-white">Candidate Registrations &amp; Applications</h1>
+          <p className="mt-1 text-xs text-fg-muted">
+            Click any candidate row to view their resume, confirm or change their interview slot, record selection, and activate payment.
+          </p>
+        </div>
+        {isAdmin && (
+          <Button type="button" size="sm" onClick={() => setShowAddStudent(true)}>
+            <UserPlus className="mr-1.5 h-4 w-4" /> Add Student &amp; Payment Link
+          </Button>
+        )}
       </div>
 
       {/* Stats Summary */}
@@ -849,8 +860,13 @@ export default function AdminRegistrationsPage() {
                   {detail.profile ? (
                     <>
                       <p className="text-fg-muted">Intern Code: <strong className="text-brand-cyan">{detail.profile.intern_code}</strong></p>
-                      <p className="text-fg-muted">College: <strong className="text-white">{detail.profile.college}</strong> ({detail.profile.degree}, {detail.profile.graduation_year})</p>
-                      <p className="text-fg-muted">City: <strong className="text-white">{detail.profile.city}</strong></p>
+                      <p className="text-fg-muted">
+                        College: <strong className="text-white">{detail.profile.college || "—"}</strong>{" "}
+                        {detail.profile.degree || detail.profile.graduation_year ? (
+                          <>({detail.profile.degree || "—"}{detail.profile.graduation_year ? `, ${detail.profile.graduation_year}` : ""})</>
+                        ) : null}
+                      </p>
+                      <p className="text-fg-muted">City: <strong className="text-white">{detail.profile.city || "—"}</strong></p>
                     </>
                   ) : (
                     <p className="text-amber-300">Profile not yet completed.</p>
@@ -958,26 +974,34 @@ export default function AdminRegistrationsPage() {
                       </span>
                     </div>
 
-                    {interviewDetail.active_booking ? (
-                      <p className="text-fg-muted">
-                        Interview: <strong className="text-white">{interviewDetail.active_booking.status}</strong> · {interviewDetail.active_booking.day_label} ({new Date(interviewDetail.active_booking.starts_at).toLocaleString()})
+                    {interviewDetail.selection_decision?.selection_source === "direct_admin" ? (
+                      <p className="text-emerald-300">
+                        Added directly by Admin (interview bypassed).
                       </p>
                     ) : (
-                      <p className="text-fg-subtle">No interview scheduled yet.</p>
-                    )}
+                      <>
+                        {interviewDetail.active_booking ? (
+                          <p className="text-fg-muted">
+                            Interview: <strong className="text-white">{interviewDetail.active_booking.status}</strong> · {interviewDetail.active_booking.day_label} ({new Date(interviewDetail.active_booking.starts_at).toLocaleString()})
+                          </p>
+                        ) : (
+                          <p className="text-fg-subtle">No interview scheduled yet.</p>
+                        )}
 
-                    <AdminCandidateSlotControls
-                      enrollmentId={interviewDetail.enrollment_id}
-                      cohortId={interviewDetail.cohort.id}
-                      activeBooking={interviewDetail.active_booking}
-                      onUpdated={async () => {
-                        const refreshed = await apiFetch<EnrollmentInterviewDetail>(
-                          `/admin/enrollments/${interviewDetail.enrollment_id}/interview`
-                        );
-                        setInterviewDetail(refreshed);
-                        await loadStudents();
-                      }}
-                    />
+                        <AdminCandidateSlotControls
+                          enrollmentId={interviewDetail.enrollment_id}
+                          cohortId={interviewDetail.cohort.id}
+                          activeBooking={interviewDetail.active_booking}
+                          onUpdated={async () => {
+                            const refreshed = await apiFetch<EnrollmentInterviewDetail>(
+                              `/admin/enrollments/${interviewDetail.enrollment_id}/interview`
+                            );
+                            setInterviewDetail(refreshed);
+                            await loadStudents();
+                          }}
+                        />
+                      </>
+                    )}
 
                     {isAdmin && interviewDetail.active_booking?.status === "confirmed" && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/25 p-3">
@@ -1311,6 +1335,31 @@ export default function AdminRegistrationsPage() {
           </div>
         );
       })()}
+      <AdminAddStudentModal
+        open={showAddStudent}
+        onClose={() => setShowAddStudent(false)}
+        onCreated={async (created) => {
+          await Promise.all([loadStats(), loadStudents()]);
+          void openDetail({
+            user_id: created.user_id,
+            full_name: created.full_name,
+            email: created.email,
+            phone: created.phone,
+            user_status: "active",
+            email_verified: true,
+            registered_at: new Date().toISOString(),
+            profile_completed: true,
+            intern_code: created.intern_code,
+            enrollment_id: created.enrollment_id,
+            has_application: true,
+            application_status: "submitted",
+            onboarding_stage: created.onboarding_stage,
+            tracks: [],
+            resume_file_id: null,
+            document_status: "missing",
+          });
+        }}
+      />
     </div>
   );
 }

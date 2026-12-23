@@ -219,7 +219,14 @@ export default function DashboardPage() {
 
   const cleanResume = (reg?.documents || []).find((d) => d.upload_status === "uploaded" && d.scan_status === "clean");
   const latestDoc = (reg?.documents || [])[0] || null;
-  const needsOnboardingGuide = !dismissedGuide && Boolean(reg) && (!reg?.profile || !cleanResume || !isSubmitted);
+  const stagePastInterview =
+    Boolean(interviewStatus?.selection_decision) ||
+    currentApp?.onboarding_stage === "selected" ||
+    currentApp?.onboarding_stage === "paid_awaiting_email" ||
+    currentApp?.onboarding_stage === "onboarded" ||
+    currentApp?.onboarding_stage === "completed";
+  const needsOnboardingGuide =
+    !dismissedGuide && Boolean(reg) && !stagePastInterview && (!reg?.profile || !cleanResume || !isSubmitted);
 
   function toggleTrack(trackId: string) {
     if (isSubmitted) return;

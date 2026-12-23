@@ -27,9 +27,12 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (hydrated && !session) {
-      router.replace("/login");
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const fullPath = `${pathname || "/dashboard"}${search}`;
+      const qs = fullPath && fullPath !== "/dashboard" ? `?next=${encodeURIComponent(fullPath)}` : "";
+      router.replace(`/login${qs}`);
     }
-  }, [hydrated, session, router]);
+  }, [hydrated, session, pathname, router]);
 
   if (!hydrated || !session) {
     return (
