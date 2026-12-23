@@ -50,6 +50,12 @@ function LoginInner() {
     }
   }, [searchParams]);
 
+  const rawNext = searchParams.get("next") || "";
+  const safeNext =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
+      ? rawNext
+      : "";
+
   useEffect(() => {
     if (!authHydrated || !session || mfaStep) return;
     if (isAdminOrHR) {
@@ -57,9 +63,9 @@ function LoginInner() {
     } else if (role === "mentor") {
       if (isAAL2) router.replace("/interviewer");
     } else {
-      router.replace("/dashboard");
+      router.replace(safeNext || "/dashboard");
     }
-  }, [authHydrated, session, isAdminOrHR, isAAL2, role, mfaStep, router]);
+  }, [authHydrated, session, isAdminOrHR, isAAL2, role, mfaStep, safeNext, router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -100,7 +106,7 @@ function LoginInner() {
       } else if (sess.roles.includes("mentor")) {
         router.push("/interviewer");
       } else {
-        router.push("/dashboard");
+        router.push(safeNext || "/dashboard");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Invalid email or password.");

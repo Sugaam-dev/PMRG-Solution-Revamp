@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { UserPlus } from "lucide-react";
+import { AdminAddStudentModal } from "@/components/internship/AdminAddStudentModal";
 import { AdminPaymentPanel } from "@/components/internship/AdminPaymentPanel";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -43,6 +45,7 @@ function Payments() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState("");
+  const [showAddStudent, setShowAddStudent] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
@@ -72,7 +75,7 @@ function Payments() {
   const totalPages = Math.max(1, Math.ceil(total / 50));
 
   useEffect(() => { void update(false); }, [update]);
-  useLiveSync(() => update(true), { pauseWhen: busy });
+  useLiveSync(() => update(true), { pauseWhen: busy || showAddStudent });
   useEffect(() => {
     Promise.all([
       apiFetch<{ programmes: Option[] }>("/admin/programmes"),
@@ -92,7 +95,12 @@ function Payments() {
 
   return (
     <div className="space-y-5 text-white">
-      <h1 className="text-2xl font-bold">Admission payments</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Admission payments</h1>
+        <Button type="button" size="sm" onClick={() => setShowAddStudent(true)}>
+          <UserPlus className="mr-1.5 h-4 w-4" /> Add Student &amp; Payment Link
+        </Button>
+      </div>
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {stats && <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-white/10 sm:grid-cols-3 lg:grid-cols-4">
         {counts.map(([label, key]) => (
@@ -182,6 +190,14 @@ function Payments() {
           {exceptions.map((exception) => <li key={exception.id} className="break-all">{exception.code.replaceAll("_", " ")} · {exception.order_ref}</li>)}
         </ul>
       </details>}
+      <AdminAddStudentModal
+        open={showAddStudent}
+        onClose={() => setShowAddStudent(false)}
+        onCreated={async (created) => {
+          setSelected(created.enrollment_id);
+          await update(false);
+        }}
+      />
     </div>
   );
 }
