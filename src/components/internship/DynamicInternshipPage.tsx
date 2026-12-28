@@ -6,6 +6,7 @@ import GradientOrb from "@/components/animations/GradientOrb";
 import { Reveal } from "@/components/animations/Reveal";
 import { Button } from "@/components/ui/Button";
 import { Orbit3DShowcase } from "@/components/internship/Orbit3DShowcase";
+import { PlanComparisonCards } from "@/components/internship/PlanComparisonCards";
 import { Tilt3DCard } from "@/components/internship/Tilt3DCard";
 import {
   LiveProgrammeSection,
@@ -60,23 +61,23 @@ export function DynamicInternshipPage() {
   const metrics = [
     {
       label: "Programme Duration",
-      value: durationMonths ? `${durationMonths} Months` : placeholder,
-      detail: weeklyMin && weeklyMax ? `Hybrid · ${weeklyMin}–${weeklyMax} hrs/week` : placeholder,
+      value: durationMonths ? `${durationMonths} Months` : "6 Months",
+      detail: weeklyMin && weeklyMax ? `Hybrid · ${weeklyMin}–${weeklyMax} hrs/week` : "Structured cohorts",
     },
     {
-      label: "Programme Fee",
-      value: monthlyFee !== null ? (monthlyFee > 0 ? `${formatINR(monthlyFee)}/mo` : "₹0/mo") : placeholder,
-      detail: "Paid in two 3-month blocks",
+      label: "Three Internship Plans",
+      value: "From ₹5,000 + GST",
+      detail: "Basic · Standard · Premium",
     },
     {
-      label: "PPO Stipend (M4–6)",
-      value: stipendMonthly !== null ? (stipendMonthly > 0 ? `${formatINR(stipendMonthly)}/mo` : "₹0/mo") : placeholder,
-      detail: "Merit-based live projects",
+      label: "Premium Stipend",
+      value: "₹12,000",
+      detail: "On 3-month assessment pass",
     },
     {
       label: "Full-Time Offer",
       value: ctcLabel ?? placeholder,
-      detail: "Indicative annual CTC",
+      detail: "Standard & Premium PPO path",
     },
   ];
 
@@ -182,6 +183,25 @@ export function DynamicInternshipPage() {
             <div className="lg:col-span-6 xl:col-span-6">
               <Orbit3DShowcase cohort={primaryCohort} />
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Internship Plans Comparison (Basic / Standard / Premium) ── */}
+      <section id="plans" className="section-dark border-t border-white/10 py-16 sm:py-24">
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10 2xl:max-w-[1600px]">
+          <div className="max-w-3xl">
+            <span className="eyebrow">Transparent Tiered Plans</span>
+            <h2 className="mt-3 text-3xl font-bold text-white sm:text-4xl lg:text-5xl">
+              Compare Basic, Standard &amp; Premium Plans
+            </h2>
+            <p className="mt-3 text-base text-fg-muted sm:text-lg">
+              Pick the mentorship depth, project exposure, company email &amp; tools access, stipend eligibility, and payment schedule that fits your goals.
+            </p>
+          </div>
+
+          <div className="mt-10">
+            <PlanComparisonCards mode="showcase" plans={data?.plans} />
           </div>
         </div>
       </section>

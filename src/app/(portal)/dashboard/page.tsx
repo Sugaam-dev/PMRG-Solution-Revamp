@@ -19,9 +19,18 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { useLiveSync } from "@/lib/use-live-sync";
 import { Button } from "@/components/ui/Button";
-import { money, paymentLabels, type PaymentView } from "@/lib/payments";
+import { formatInternshipPlanName, money, paymentLabels, type PaymentView } from "@/lib/payments";
+import {
+  DEFAULT_INTERNSHIP_PLANS,
+  normalizePaymentMode,
+  normalizePlanCode,
+  type InternshipPlanCode,
+  type PaymentMode,
+  type PublicPlanDTO,
+} from "@/lib/plans";
 import type { PublicProgrammeDTO, PublicProgrammeResponse } from "@/components/internship/LiveProgrammeSection";
 import { CandidateSlotPicker, type CandidateSlotItem } from "@/components/internship/CandidateSlotPicker";
+import { PlanComparisonCards } from "@/components/internship/PlanComparisonCards";
 
 type ApplicationTrackDTO = {
   id: string;
@@ -41,6 +50,8 @@ type ApplicationDTO = {
   programme_name: string;
   application_status: string;
   onboarding_stage: string;
+  internship_plan?: InternshipPlanCode;
+  payment_mode?: PaymentMode;
   submitted_at?: string | null;
   tracks: ApplicationTrackDTO[];
   created_at: string;
@@ -136,9 +147,12 @@ export default function DashboardPage() {
   const [bookingBusyId, setBookingBusyId] = useState("");
   const [dismissedGuide, setDismissedGuide] = useState(false);
   const [programmes, setProgrammes] = useState<PublicProgrammeDTO[]>([]);
+  const [plans, setPlans] = useState<PublicPlanDTO[]>(DEFAULT_INTERNSHIP_PLANS);
   const [selectedProgrammeId, setSelectedProgrammeId] = useState("");
   const [selectedCohortId, setSelectedCohortId] = useState("");
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<InternshipPlanCode>("standard");
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>("installments");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -178,6 +192,9 @@ export default function DashboardPage() {
       }
       const progs = progRes.programmes || [];
       setProgrammes(progs);
+      if (progRes.plans && progRes.plans.length > 0) {
+        setPlans(progRes.plans);
+      }
 
       if (!silent) {
         const existingApp = (regRes.applications || [])[0];
@@ -185,12 +202,24 @@ export default function DashboardPage() {
           setSelectedProgrammeId(existingApp.programme_id);
           setSelectedCohortId(existingApp.cohort_id);
           setSelectedTrackIds((existingApp.tracks || []).map((t) => t.id));
+          const appPlan = normalizePlanCode(existingApp.internship_plan);
+          setSelectedPlan(appPlan);
+          setSelectedPaymentMode(normalizePaymentMode(appPlan, existingApp.payment_mode));
         } else if (progs.length > 0) {
           const firstOpenProg = progs.find((p) => (p.cohorts || []).some((c) => c.status === "open" && c.registration_open)) || progs[0];
           setSelectedProgrammeId(firstOpenProg.id);
           const firstCohort = (firstOpenProg.cohorts || []).find((c) => c.status === "open" && c.registration_open);
           setSelectedCohortId(firstCohort?.id || "");
           setSelectedTrackIds([]);
+          if (typeof window !== "undefined") {
+            const prefPlan = window.sessionStorage.getItem("pmrg_preferred_plan");
+            const prefMode = window.sessionStorage.getItem("pmrg_preferred_mode");
+            if (prefPlan) {
+              const pCode = normalizePlanCode(prefPlan);
+              setSelectedPlan(pCode);
+              setSelectedPaymentMode(normalizePaymentMode(pCode, prefMode));
+            }
+          }
         }
       }
     } catch (err) {
@@ -259,7 +288,12 @@ export default function DashboardPage() {
     try {
       await apiFetch("/student/applications", {
         method: "POST",
-        body: { cohort_id: selectedCohortId, track_ids: selectedTrackIds },
+        body: {
+          cohort_id: selectedCohortId,
+          track_ids: selectedTrackIds,
+          internship_plan: selectedPlan,
+          payment_mode: normalizePaymentMode(selectedPlan, selectedPaymentMode),
+        },
       });
       setSuccess("Draft application created. Now select an available interview slot below.");
       await loadData();
@@ -285,9 +319,13 @@ export default function DashboardPage() {
     try {
       await apiFetch(`/student/applications/${currentApp.id}`, {
         method: "PATCH",
-        body: { track_ids: selectedTrackIds },
+        body: {
+          track_ids: selectedTrackIds,
+          internship_plan: selectedPlan,
+          payment_mode: normalizePaymentMode(selectedPlan, selectedPaymentMode),
+        },
       });
-      setSuccess("Draft application tracks updated.");
+      setSuccess("Draft application plan and tracks updated.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to update draft application.");
@@ -650,6 +688,26 @@ export default function DashboardPage() {
 
         <div>
           <p className="mb-2 text-xs font-semibold text-fg-muted">
+            {isSubmitted ? "Selected Internship Plan" : "Choose Your Internship Plan & Payment Schedule"}
+          </p>
+          <PlanComparisonCards
+            mode={isSubmitted ? "compact" : "selector"}
+            plans={plans}
+            selectedPlan={selectedPlan}
+            paymentMode={selectedPaymentMode}
+            disabled={busy || isSubmitted}
+            onSelectPlan={(plan, mode) => {
+              setSelectedPlan(plan);
+              setSelectedPaymentMode(mode);
+            }}
+            onChangePaymentMode={(mode) => {
+              setSelectedPaymentMode(normalizePaymentMode(selectedPlan, mode));
+            }}
+          />
+        </div>
+
+        <div>
+          <p className="mb-2 text-xs font-semibold text-fg-muted">
             Select Technical Tracks ({selectedTrackIds.length}
             {maxTracks ? ` / ${maxTracks}` : ""} selected)
           </p>
@@ -688,7 +746,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <Button type="button" variant="secondary" onClick={handleUpdateDraft} disabled={busy}>
-                  Update Draft Tracks
+                  Save Draft Plan &amp; Tracks
                 </Button>
                 <button
                   type="button"
@@ -939,7 +997,9 @@ export default function DashboardPage() {
         {payments?.length === 0 && <p className="text-sm text-fg-muted">Payment becomes available after final selection and seat reservation.</p>}
         {payments?.map((p) => (
           <p key={p.enrollment_id} className="text-sm text-fg-muted">
-            {p.cohort} · <strong className="text-white">{paymentLabels[p.status] ?? p.status}</strong>
+            {p.cohort}
+            {p.internship_plan ? ` · ${formatInternshipPlanName(p.internship_plan)}` : ""} ·{" "}
+            <strong className="text-white">{paymentLabels[p.status] ?? p.status}</strong>
             {p.obligation && ` · ${money(p.obligation.amount_paise, p.obligation.currency)}`}
             {p.reservation === "confirmed" && " · Seat confirmed"}
           </p>

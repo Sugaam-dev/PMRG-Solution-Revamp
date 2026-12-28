@@ -19,14 +19,24 @@ import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import {
   calculateFeeWithGST,
-  defaultInstallmentBasePaise,
+  formatInstallmentPlan,
   getInstallmentCount,
-  INSTALLMENT_PLANS,
   money,
   paiseToRupeesInput,
   rupeesToPaise,
+  tierToInstallmentPlan,
   type InstallmentPlan,
 } from "@/lib/payments";
+import {
+  DEFAULT_INTERNSHIP_PLANS,
+  formatRupeesWhole,
+  getPlanByCode,
+  getPlanInstallmentBasePaise,
+  normalizePaymentMode,
+  type InternshipPlanCode,
+  type PaymentMode,
+  type PublicPlanDTO,
+} from "@/lib/plans";
 import {
   evaluatePassword,
   getPhoneHint,
@@ -129,8 +139,13 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
   const [programmes, setProgrammes] = useState<ProgrammeOption[]>([]);
   const [cohorts, setCohorts] = useState<CohortOption[]>([]);
   const [tracks, setTracks] = useState<TrackOption[]>([]);
+  const [plans, setPlans] = useState<PublicPlanDTO[]>(DEFAULT_INTERNSHIP_PLANS);
   const [activeFee, setActiveFee] = useState<ProgrammeFeeRow | null>(null);
   const [loadingTracksAndFee, setLoadingTracksAndFee] = useState(false);
+
+  // Plan fields
+  const [internshipPlan, setInternshipPlan] = useState<InternshipPlanCode>("standard");
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("installments");
 
   // Student fields
   const [fullName, setFullName] = useState("");
@@ -152,11 +167,19 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
 
   // Payment link fields
   const [generatePaymentLink, setGeneratePaymentLink] = useState(true);
-  const [plan, setPlan] = useState<InstallmentPlan>("3_months");
-  const planRef = useRef<InstallmentPlan>("3_months");
+  const [plan, setPlan] = useState<InstallmentPlan>("standard_2_installments");
+  const planRef = useRef<InstallmentPlan>("standard_2_installments");
   planRef.current = plan;
+  const plansRef = useRef<PublicPlanDTO[]>(plans);
+  plansRef.current = plans;
+  const internshipPlanRef = useRef<InternshipPlanCode>(internshipPlan);
+  internshipPlanRef.current = internshipPlan;
+  const paymentModeRef = useRef<PaymentMode>(paymentMode);
+  paymentModeRef.current = paymentMode;
   const [installmentNum, setInstallmentNum] = useState("1");
-  const [priceInr, setPriceInr] = useState("");
+  const [priceInr, setPriceInr] = useState(
+    paiseToRupeesInput(getPlanInstallmentBasePaise(DEFAULT_INTERNSHIP_PLANS[1], "installments"))
+  );
   const [durationHours, setDurationHours] = useState("24");
 
   const [submitting, setSubmitting] = useState(false);
@@ -179,8 +202,11 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
     setPassword("");
     setDecisionNotes("");
     setGeneratePaymentLink(true);
-    setPlan("3_months");
+    setInternshipPlan("standard");
+    setPaymentMode("installments");
+    setPlan("standard_2_installments");
     setInstallmentNum("1");
+    setPriceInr(paiseToRupeesInput(getPlanInstallmentBasePaise(getPlanByCode(plansRef.current, "standard"), "installments")));
     setError("");
     setCreatedResult(null);
     setCopiedField("");
@@ -202,11 +228,16 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
     Promise.all([
       apiFetch<{ programmes: ProgrammeOption[] }>("/admin/programmes"),
       apiFetch<{ cohorts: CohortOption[] }>("/admin/cohorts"),
+      apiFetch<{ plans: PublicPlanDTO[] }>("/admin/plans").catch(() => ({ plans: DEFAULT_INTERNSHIP_PLANS })),
     ])
-      .then(([pRes, cRes]) => {
+      .then(([pRes, cRes, plRes]) => {
         if (cancelled) return;
         const progs = (pRes.programmes ?? []).filter((p) => p.is_active);
         const cohs = (cRes.cohorts ?? []).filter((c) => c.status === "open" || c.status === "active");
+        const loadedPlans = (plRes.plans ?? []).filter((pl) => pl.is_active);
+        if (loadedPlans.length > 0) {
+          setPlans(loadedPlans);
+        }
         setProgrammes(progs);
         setCohorts(cohs);
         if (!cohortId) {
@@ -260,11 +291,9 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
         const latestFee = (fRes.fees ?? [])[0] ?? null;
         const validFee = latestFee && latestFee.active ? latestFee : null;
         setActiveFee(validFee);
-        if (validFee) {
-          setPriceInr(paiseToRupeesInput(defaultInstallmentBasePaise(validFee.base_amount_paise, planRef.current)));
-        } else {
-          setPriceInr("");
-        }
+        const selectedTier = getPlanByCode(plansRef.current, internshipPlanRef.current);
+        const effectiveMode = normalizePaymentMode(selectedTier.code, paymentModeRef.current);
+        setPriceInr(paiseToRupeesInput(getPlanInstallmentBasePaise(selectedTier, effectiveMode)));
       })
       .catch(() => {
         if (!cancelled) {
@@ -308,16 +337,19 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
     });
   }
 
-  function handleSelectPlan(nextPlan: InstallmentPlan) {
+  function handleSelectTierAndMode(nextTier: InternshipPlanCode, nextMode: PaymentMode) {
+    const normalizedMode = normalizePaymentMode(nextTier, nextMode);
+    setInternshipPlan(nextTier);
+    setPaymentMode(normalizedMode);
+    const nextPlan = tierToInstallmentPlan(nextTier, normalizedMode);
     setPlan(nextPlan);
     const count = getInstallmentCount(nextPlan);
     setInstallmentNum((prev) => {
       const parsed = Number.parseInt(prev, 10) || 1;
       return String(Math.min(Math.max(1, parsed), count));
     });
-    if (activeFee) {
-      setPriceInr(paiseToRupeesInput(defaultInstallmentBasePaise(activeFee.base_amount_paise, nextPlan)));
-    }
+    const tierObj = getPlanByCode(plans, nextTier);
+    setPriceInr(paiseToRupeesInput(getPlanInstallmentBasePaise(tierObj, normalizedMode)));
   }
 
   async function copyText(val: string, field: "password" | "link") {
@@ -374,6 +406,8 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
         return setError(err instanceof Error ? err.message : "Enter a valid base INR amount.");
       }
       paymentOptions = {
+        internship_plan: internshipPlan,
+        payment_mode: paymentMode,
         installment_plan: plan,
         installment_number: instNum,
         base_amount_paise: basePaise,
@@ -392,6 +426,8 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
           date_of_birth: dateOfBirth,
           cohort_id: cohortId,
           track_ids: selectedTrackIds,
+          internship_plan: internshipPlan,
+          payment_mode: paymentMode,
           college: college.trim() || undefined,
           degree: degree.trim() || undefined,
           graduation_year: parsedGradYear,
@@ -764,33 +800,65 @@ export function AdminAddStudentModal({ open, onClose, onCreated }: Props) {
 
                   {generatePaymentLink && (
                     <div className="space-y-3 pt-1">
-                      {!activeFee && !loadingTracksAndFee && (
-                        <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-2.5 text-amber-200">
-                          No active programme fee is configured for this programme yet. Enter a custom base price if fee exists, or configure the programme fee in Settings / uncheck to add the student first.
-                        </p>
-                      )}
-
                       <div className="grid gap-2 sm:grid-cols-3">
-                        {INSTALLMENT_PLANS.map((p) => (
+                        {plans.map((p) => {
+                          const isSelected = internshipPlan === p.code;
+                          const modeForCard = normalizePaymentMode(p.code, paymentMode);
+                          const baseInst = getPlanInstallmentBasePaise(p, modeForCard);
+                          return (
+                            <button
+                              key={p.code}
+                              type="button"
+                              onClick={() => handleSelectTierAndMode(p.code, paymentMode)}
+                              className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                                isSelected
+                                  ? "border-brand-cyan bg-brand/20 text-white"
+                                  : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                              }`}
+                            >
+                              <span className="block font-semibold">{p.name}</span>
+                              <span className="mt-0.5 block text-[11px] opacity-85">
+                                {formatRupeesWhole(baseInst)} + GST / inst. ({p.installment_count === 1 || modeForCard === "one_time" ? "1x" : `${p.installment_count}x`})
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {internshipPlan !== "basic" && (
+                        <div className="flex flex-wrap gap-2">
                           <button
-                            key={p.value}
                             type="button"
-                            onClick={() => handleSelectPlan(p.value)}
-                            className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
-                              plan === p.value
-                                ? "border-brand-cyan bg-brand/20 text-white"
-                                : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                            onClick={() => handleSelectTierAndMode(internshipPlan, "installments")}
+                            className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                              paymentMode === "installments"
+                                ? "border-brand-cyan bg-brand-cyan/15 text-brand-cyan"
+                                : "border-white/15 text-fg-muted hover:text-white"
                             }`}
                           >
-                            <span className="block font-semibold">{p.label}</span>
-                            {activeFee && (
-                              <span className="mt-0.5 block text-[11px] opacity-80">
-                                Default base: {money(defaultInstallmentBasePaise(activeFee.base_amount_paise, p.value))}
-                              </span>
-                            )}
+                            {getPlanByCode(plans, internshipPlan).installment_count} Installments (
+                            {formatRupeesWhole(getPlanByCode(plans, internshipPlan).base_price_paise)} + GST total)
                           </button>
-                        ))}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTierAndMode(internshipPlan, "one_time")}
+                            className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                              paymentMode === "one_time"
+                                ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
+                                : "border-white/15 text-fg-muted hover:text-white"
+                            }`}
+                          >
+                            One-Time Discount ({formatRupeesWhole(getPlanByCode(plans, internshipPlan).one_time_price_paise)} + GST · save{" "}
+                            {formatRupeesWhole(getPlanByCode(plans, internshipPlan).one_time_discount_paise)})
+                          </button>
+                        </div>
+                      )}
+
+                      <p className="text-[11px] text-fg-muted">
+                        Selected billing plan: <strong className="text-white">{formatInstallmentPlan(plan)}</strong>
+                        {activeFee ? ` · Programme legacy base: ${money(activeFee.base_amount_paise)}` : ""}
+                        {loadingTracksAndFee ? " (loading tracks…)" : ""}
+                      </p>
 
                       <div className="grid gap-3 sm:grid-cols-3">
                         <label className="block">

@@ -1,4 +1,14 @@
-export type InstallmentPlan = "1_month" | "3_months" | "6_months";
+import type { InternshipPlanCode, PaymentMode, PublicPlanDTO } from "@/lib/plans";
+
+export type InstallmentPlan =
+  | "basic_full"
+  | "standard_one_time"
+  | "standard_2_installments"
+  | "premium_one_time"
+  | "premium_3_installments"
+  | "1_month"
+  | "3_months"
+  | "6_months";
 
 export const INSTALLMENT_PLANS: Array<{
   value: InstallmentPlan;
@@ -6,11 +16,20 @@ export const INSTALLMENT_PLANS: Array<{
   shortLabel: string;
   count: number;
   intervalMonths: number;
+  tier?: InternshipPlanCode;
+  mode?: PaymentMode;
 }> = [
+  { value: "basic_full", label: "Basic Plan (1 Installment)", shortLabel: "Basic · 1 inst.", count: 1, intervalMonths: 6, tier: "basic", mode: "one_time" },
+  { value: "standard_one_time", label: "Standard Plan (One-Time Discount)", shortLabel: "Standard · One-Time", count: 1, intervalMonths: 6, tier: "standard", mode: "one_time" },
+  { value: "standard_2_installments", label: "Standard Plan (2 Installments)", shortLabel: "Standard · 2 inst.", count: 2, intervalMonths: 3, tier: "standard", mode: "installments" },
+  { value: "premium_one_time", label: "Premium Plan (One-Time Discount)", shortLabel: "Premium · One-Time", count: 1, intervalMonths: 6, tier: "premium", mode: "one_time" },
+  { value: "premium_3_installments", label: "Premium Plan (3 Installments)", shortLabel: "Premium · 3 inst.", count: 3, intervalMonths: 2, tier: "premium", mode: "installments" },
   { value: "1_month", label: "1 Month (6 installments)", shortLabel: "1 Month · 6 inst.", count: 6, intervalMonths: 1 },
   { value: "3_months", label: "3 Months (2 installments)", shortLabel: "3 Months · 2 inst.", count: 2, intervalMonths: 3 },
   { value: "6_months", label: "6 Months (1 installment)", shortLabel: "6 Months · 1 inst.", count: 1, intervalMonths: 6 },
 ];
+
+export const LEGACY_INSTALLMENT_PLANS = INSTALLMENT_PLANS.filter((p) => !p.tier);
 
 export type PaymentAttempt = {
   id: string;
@@ -36,6 +55,8 @@ export type PaymentObligation = {
   duration_hours?: number;
   admission_paid_at: string | null;
   status?: "active" | "paid" | "cancelled";
+  internship_plan?: InternshipPlanCode;
+  payment_mode?: PaymentMode;
   installment_plan?: InstallmentPlan;
   installment_number?: number;
   installment_count?: number;
@@ -67,6 +88,10 @@ export type PaymentView = {
   reservation: string;
   status: string;
   provider: string;
+  internship_plan?: InternshipPlanCode;
+  payment_mode?: PaymentMode;
+  plan?: PublicPlanDTO;
+  available_plans?: PublicPlanDTO[];
   can_activate: boolean;
   can_reopen?: boolean;
   can_cancel?: boolean;
@@ -99,9 +124,28 @@ export const paymentLabels: Record<string, string> = {
   provider_unavailable: "Payment provider unavailable",
 };
 
+export function formatInternshipPlanName(code?: string | null): string {
+  switch ((code ?? "").trim().toLowerCase()) {
+    case "basic":
+      return "Basic Plan";
+    case "standard":
+      return "Standard Plan";
+    case "premium":
+      return "Premium Plan";
+    default:
+      return "Standard Plan";
+  }
+}
+
 export function formatInstallmentPlan(plan?: string | null): string {
   const match = INSTALLMENT_PLANS.find((item) => item.value === plan);
   return match ? match.label : "Standard Plan";
+}
+
+export function tierToInstallmentPlan(plan: InternshipPlanCode, mode: PaymentMode): InstallmentPlan {
+  if (plan === "basic") return "basic_full";
+  if (plan === "standard") return mode === "one_time" ? "standard_one_time" : "standard_2_installments";
+  return mode === "one_time" ? "premium_one_time" : "premium_3_installments";
 }
 
 export function getInstallmentCount(plan: InstallmentPlan): number {

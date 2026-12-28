@@ -61,8 +61,7 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
             <span className="text-brand">Every Enrolled Student</span>
           </h2>
           <p className="mt-3 text-base text-fg-dark-muted sm:text-lg">
-            Every student completes all {durationMonths} months (<strong>{weeklyMin}–{weeklyMax} hrs/week</strong>) at{" "}
-            <strong>{monthlyFeeLabel}</strong>—whether on the merit PPO live-project track or the guided Improvement &amp; OJT track.
+            Every enrolled student completes {durationMonths} months (<strong>{weeklyMin}–{weeklyMax} hrs/week</strong>) on their chosen tier—<strong>Basic</strong> (₹5,000+GST), <strong>Standard</strong> (₹15,000+GST in 2 installments / ₹14,000+GST one-time), or <strong>Premium</strong> (₹24,000+GST in 3 installments / ₹21,000+GST one-time).
           </p>
         </div>
 
@@ -73,9 +72,9 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
               <Clock className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-fg-dark">Guaranteed {durationMonths}-Month Duration</p>
+              <p className="text-sm font-bold text-fg-dark">3 Support Tiers · {durationMonths} Months</p>
               <p className="mt-0.5 text-xs leading-relaxed text-fg-dark-muted">
-                Full {durationMonths} months for every student—PPO Live Projects or Guided OJT.
+                Basic (60 hrs · 1 project), Standard (180 hrs · 2 projects), or Premium (full business-hours support · 2 projects + live project).
               </p>
             </div>
           </div>
@@ -85,9 +84,9 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
               <IndianRupee className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-fg-dark">{monthlyFeeLabel} Across All {durationMonths} Months</p>
+              <p className="text-sm font-bold text-fg-dark">Flexible Installments or Instant Discount</p>
               <p className="mt-0.5 text-xs leading-relaxed text-fg-dark-muted">
-                Same fee on both paths: {installmentAmt > 0 ? `${formatINR(installmentAmt)} (M1–3) + ${formatINR(installmentAmt)} (M4–6 in Month ${inst2Month})` : "Two 3-month installments"}.
+                Pay in installments (2 on Standard, 3 on Premium) or save ₹1,000 on Standard and ₹3,000 on Premium with one-time payment (+18% GST).
               </p>
             </div>
           </div>
@@ -97,9 +96,9 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
               <Award className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-slate-900">Merit Stipend + PPO Offer</p>
+              <p className="text-sm font-bold text-slate-900">Stipend (₹12,000) + PPO Track</p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                PPO interns earn <strong>{stipendLabel}</strong> in M4–6 + {ctcLabel} offer path.
+                Premium unlocks a ₹12,000 stipend after the 3-month assessment; Standard &amp; Premium include a 6-month PPO opportunity ({ctcLabel}).
               </p>
             </div>
           </div>
@@ -250,30 +249,40 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
                       Flip for PPO ROI
                     </motion.button>
                   </div>
-                  <h3 className="mt-3 text-2xl font-bold">{monthlyFee > 0 ? `${formatINR(monthlyFee)} / month` : "Programme Fee"} · All {durationMonths} Months</h3>
+                  <h3 className="mt-3 text-2xl font-bold">Three Plans · {durationMonths} Months</h3>
                   <p className="mt-1 text-sm text-fg-muted">
-                    Applies to both PPO &amp; Improvement pathways. Pay Installment 1 after selection.
+                    Choose your tier during application; save up to ₹3,000 with one-time payment (+18% GST).
                   </p>
 
                   <div className="mt-5 space-y-3">
-                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-4">
+                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                       <div>
-                        <p className="text-sm font-semibold text-white">Installment 1 (Months 1–3)</p>
-                        <p className="text-xs text-fg-subtle">After Selection {monthlyFee > 0 ? `(3 × ${formatINR(monthlyFee)})` : ""}</p>
+                        <p className="text-sm font-semibold text-white">Basic Plan</p>
+                        <p className="text-xs text-fg-subtle">60 hrs support · 1 project · 1 installment</p>
                       </div>
-                      <span className="font-mono text-lg font-bold text-brand-cyan">{installmentAmt > 0 ? formatINR(installmentAmt) : "TBD"}</span>
+                      <span className="font-mono text-base font-bold text-white">₹5,000 + GST</span>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-4">
+                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                       <div>
-                        <p className="text-sm font-semibold text-white">Installment 2 (Months 4–6)</p>
-                        <p className="text-xs text-fg-subtle">Due in Month {inst2Month} {monthlyFee > 0 ? `(3 × ${formatINR(monthlyFee)})` : ""}</p>
+                        <p className="text-sm font-semibold text-white">Standard Plan</p>
+                        <p className="text-xs text-fg-subtle">180 hrs · 2 projects · Email &amp; PPO · 2 inst. (2nd after 3m)</p>
                       </div>
-                      <span className="font-mono text-lg font-bold text-white">{installmentAmt > 0 ? formatINR(installmentAmt) : "TBD"}</span>
+                      <div className="text-right">
+                        <span className="font-mono text-base font-bold text-brand-cyan">₹15,000 + GST</span>
+                        <p className="text-[11px] text-emerald-300">₹14,000 + GST one-time</p>
+                      </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-fg-muted">
-                      Every enrolled student receives a {durationMonths}-month completion certificate &amp; mentor evaluation.
+                    <div className="flex items-center justify-between rounded-xl border border-brand-cyan/35 bg-brand-cyan/10 p-3.5">
+                      <div>
+                        <p className="text-sm font-semibold text-white">Premium Plan</p>
+                        <p className="text-xs text-fg-subtle">Full hours · Live project · ₹12,000 stipend · 3 inst.</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-mono text-base font-bold text-brand-cyan">₹24,000 + GST</span>
+                        <p className="text-[11px] text-emerald-300">₹21,000 + GST one-time</p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -317,11 +326,11 @@ export function JourneyAndFeeSection({ cohort }: { cohort?: PublicCohortDTO | nu
                       <div className="flex items-center gap-3">
                         <IndianRupee className="h-5 w-5 text-emerald-300 shrink-0" />
                         <div>
-                          <p className="text-sm font-semibold text-emerald-200">PPO Stipend (M4–6)</p>
-                          <p className="text-xs text-emerald-200/75">{stipendMonthly > 0 ? `3 months × ${formatINR(stipendMonthly)}/mo` : "Merit-based live projects"}</p>
+                          <p className="text-sm font-semibold text-emerald-200">Premium Stipend (Post 3-Month Review)</p>
+                          <p className="text-xs text-emerald-200/75">Awarded if 3-month assessment is passed on Premium Plan</p>
                         </div>
                       </div>
-                      <span className="font-mono text-lg font-bold text-emerald-300">{stipendTotal > 0 ? `+${formatINR(stipendTotal)}` : "Merit"}</span>
+                      <span className="font-mono text-lg font-bold text-emerald-300">+₹12,000</span>
                     </div>
 
                     <div className="flex items-center justify-between rounded-xl border border-brand-cyan/30 bg-brand/15 p-4">
