@@ -8,17 +8,27 @@ import { apiFetch } from "@/lib/api-client";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import {
   calculateFeeWithGST,
-  defaultInstallmentBasePaise,
+  formatInstallmentPlan,
   getInstallmentCount,
-  INSTALLMENT_PLANS,
   money,
   paiseToRupeesInput,
   paymentError,
   paymentField,
   rupeesToPaise,
+  tierToInstallmentPlan,
   type InstallmentPlan,
   type PaymentView,
 } from "@/lib/payments";
+import {
+  DEFAULT_INTERNSHIP_PLANS,
+  formatRupeesWhole,
+  getPlanByCode,
+  getPlanInstallmentBasePaise,
+  normalizePaymentMode,
+  normalizePlanCode,
+  type InternshipPlanCode,
+  type PaymentMode,
+} from "@/lib/plans";
 
 export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string; onChange?: () => void }) {
   const [payment, setPayment] = useState<PaymentView>();
@@ -27,7 +37,9 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
   const [reopenReason, setReopenReason] = useState("");
 
   // Generate / Activate payment link state
-  const [genPlan, setGenPlan] = useState<InstallmentPlan>("3_months");
+  const [genTier, setGenTier] = useState<InternshipPlanCode>("standard");
+  const [genMode, setGenMode] = useState<PaymentMode>("installments");
+  const [genPlan, setGenPlan] = useState<InstallmentPlan>("standard_2_installments");
   const [genInstallmentNum, setGenInstallmentNum] = useState("1");
   const [genPriceInr, setGenPriceInr] = useState("");
   const [genHours, setGenHours] = useState("24");
@@ -37,7 +49,9 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
 
   // Regenerate (change plan/price) state
   const [regenOpen, setRegenOpen] = useState(false);
-  const [regenPlan, setRegenPlan] = useState<InstallmentPlan>("3_months");
+  const [regenTier, setRegenTier] = useState<InternshipPlanCode>("standard");
+  const [regenMode, setRegenMode] = useState<PaymentMode>("installments");
+  const [regenPlan, setRegenPlan] = useState<InstallmentPlan>("standard_2_installments");
   const [regenInstallmentNum, setRegenInstallmentNum] = useState("1");
   const [regenPriceInr, setRegenPriceInr] = useState("");
   const [regenHours, setRegenHours] = useState("24");
@@ -68,40 +82,56 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
       setRegenHours(String(payment.default_duration_hours));
     }
 
-    const defaultPlan: InstallmentPlan =
-      payment.obligation?.installment_plan === "1_month" ||
-      payment.obligation?.installment_plan === "3_months" ||
-      payment.obligation?.installment_plan === "6_months"
-        ? payment.obligation.installment_plan
-        : "3_months";
+    const plansList = payment.available_plans && payment.available_plans.length > 0
+      ? payment.available_plans
+      : DEFAULT_INTERNSHIP_PLANS;
+    const initTier = normalizePlanCode(payment.internship_plan || payment.obligation?.internship_plan);
+    const initMode = normalizePaymentMode(
+      initTier,
+      payment.payment_mode || payment.obligation?.payment_mode
+    );
+    const defaultPlan = tierToInstallmentPlan(initTier, initMode);
+
+    setGenTier(initTier);
+    setGenMode(initMode);
     setGenPlan(defaultPlan);
+    setRegenTier(initTier);
+    setRegenMode(initMode);
     setRegenPlan(defaultPlan);
 
     const nextNum = payment.next_installment_number ?? 1;
     setGenInstallmentNum(String(Math.min(nextNum, getInstallmentCount(defaultPlan))));
     setRegenInstallmentNum(String(Math.min(nextNum, getInstallmentCount(defaultPlan))));
 
-    if (payment.programme_fee?.base_amount_paise) {
-      const defGenPaise = defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, defaultPlan);
-      setGenPriceInr(paiseToRupeesInput(defGenPaise));
-      const regenBasePaise = payment.obligation?.base_amount_paise ?? defGenPaise;
-      setRegenPriceInr(paiseToRupeesInput(regenBasePaise));
-    }
+    const tierObj = getPlanByCode(plansList, initTier);
+    const defGenPaise = getPlanInstallmentBasePaise(tierObj, initMode);
+    setGenPriceInr(paiseToRupeesInput(defGenPaise));
+    const regenBasePaise = payment.obligation?.base_amount_paise ?? defGenPaise;
+    setRegenPriceInr(paiseToRupeesInput(regenBasePaise));
   }, [payment]);
 
-  function handlePlanSelect(mode: "gen" | "regen", plan: InstallmentPlan) {
+  function handleTierSelect(which: "gen" | "regen", tier: InternshipPlanCode, rawMode: PaymentMode) {
+    const mode = normalizePaymentMode(tier, rawMode);
+    const plan = tierToInstallmentPlan(tier, mode);
     const count = getInstallmentCount(plan);
     const nextNum = Math.min(Math.max(1, payment?.next_installment_number ?? 1), count);
-    const progBase = payment?.programme_fee?.base_amount_paise;
-    const defaultInr = progBase ? paiseToRupeesInput(defaultInstallmentBasePaise(progBase, plan)) : "";
-    if (mode === "gen") {
+    const plansList = payment?.available_plans && payment.available_plans.length > 0
+      ? payment.available_plans
+      : DEFAULT_INTERNSHIP_PLANS;
+    const tierObj = getPlanByCode(plansList, tier);
+    const defaultInr = paiseToRupeesInput(getPlanInstallmentBasePaise(tierObj, mode));
+    if (which === "gen") {
+      setGenTier(tier);
+      setGenMode(mode);
       setGenPlan(plan);
       setGenInstallmentNum(String(nextNum));
-      if (defaultInr) setGenPriceInr(defaultInr);
+      setGenPriceInr(defaultInr);
     } else {
+      setRegenTier(tier);
+      setRegenMode(mode);
       setRegenPlan(plan);
       setRegenInstallmentNum(String(nextNum));
-      if (defaultInr) setRegenPriceInr(defaultInr);
+      setRegenPriceInr(defaultInr);
     }
   }
 
@@ -204,9 +234,11 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
               }
               const calc = calculateFeeWithGST(basePaise);
               if (!window.confirm(
-                `Generate payment link for ${INSTALLMENT_PLANS.find((p) => p.value === genPlan)?.label}, Installment #${instNum}?\nBase: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = Total: ${money(calc.totalPaise)}`
+                `Generate payment link for ${formatInstallmentPlan(genPlan)}, Installment #${instNum}?\nBase: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = Total: ${money(calc.totalPaise)}`
               )) return;
               void mutate(`${base}/activate`, "Payment link generated and candidate notified.", {
+                internship_plan: genTier,
+                payment_mode: genMode,
                 installment_plan: genPlan,
                 installment_number: instNum,
                 base_amount_paise: basePaise,
@@ -220,34 +252,63 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
                   ? `Generate next installment payment link (Paid: ${payment.installments_paid})`
                   : "Generate payment link"}
               </h4>
-              {payment.programme_fee && (
-                <span className="text-xs text-fg-muted">
-                  Programme 6-month base fee: {money(payment.programme_fee.base_amount_paise)}
-                </span>
-              )}
+              <span className="text-xs text-fg-muted">
+                Selected billing: <strong className="text-white">{formatInstallmentPlan(genPlan)}</strong>
+              </span>
             </div>
 
             <div className="grid gap-2 sm:grid-cols-3">
-              {INSTALLMENT_PLANS.map((plan) => (
+              {(payment.available_plans && payment.available_plans.length > 0
+                ? payment.available_plans
+                : DEFAULT_INTERNSHIP_PLANS
+              ).map((plan) => {
+                const effMode = normalizePaymentMode(plan.code, genMode);
+                return (
+                  <button
+                    key={plan.code}
+                    type="button"
+                    onClick={() => handleTierSelect("gen", plan.code, genMode)}
+                    className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      genTier === plan.code
+                        ? "border-brand-cyan bg-brand/20 text-white"
+                        : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                    }`}
+                  >
+                    <span className="block font-semibold">{plan.name}</span>
+                    <span className="mt-0.5 block text-[11px] opacity-85">
+                      {formatRupeesWhole(getPlanInstallmentBasePaise(plan, effMode))} + GST ({plan.installment_count === 1 || effMode === "one_time" ? "1x" : `${plan.installment_count}x`})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {genTier !== "basic" && (
+              <div className="flex flex-wrap gap-2">
                 <button
-                  key={plan.value}
                   type="button"
-                  onClick={() => handlePlanSelect("gen", plan.value)}
-                  className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
-                    genPlan === plan.value
-                      ? "border-brand-cyan bg-brand/20 text-white"
-                      : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                  onClick={() => handleTierSelect("gen", genTier, "installments")}
+                  className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                    genMode === "installments"
+                      ? "border-brand-cyan bg-brand-cyan/15 text-brand-cyan"
+                      : "border-white/15 text-fg-muted hover:text-white"
                   }`}
                 >
-                  <span className="block font-semibold">{plan.label}</span>
-                  {payment.programme_fee && (
-                    <span className="mt-0.5 block text-[11px] opacity-80">
-                      Default base: {money(defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, plan.value))}
-                    </span>
-                  )}
+                  Installments
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => handleTierSelect("gen", genTier, "one_time")}
+                  className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                    genMode === "one_time"
+                      ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
+                      : "border-white/15 text-fg-muted hover:text-white"
+                  }`}
+                >
+                  One-Time Payment Discount
+                </button>
+              </div>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-sm">Installment number
@@ -340,9 +401,11 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
                   }
                   const calc = calculateFeeWithGST(basePaise);
                   if (!window.confirm(
-                    `${payment.can_cancel ? "Cancel the active unpaid link and regenerate" : "Regenerate"} for ${INSTALLMENT_PLANS.find((p) => p.value === regenPlan)?.label} (Installment #${instNum})?\nNew Base: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = New Total: ${money(calc.totalPaise)}`
+                    `${payment.can_cancel ? "Cancel the active unpaid link and regenerate" : "Regenerate"} for ${formatInstallmentPlan(regenPlan)} (Installment #${instNum})?\nNew Base: ${money(calc.basePaise)} + 18% GST: ${money(calc.gstPaise)} = New Total: ${money(calc.totalPaise)}`
                   )) return;
                   void mutate(`${base}/regenerate`, "Payment link regenerated and invoice updated.", {
+                    internship_plan: regenTier,
+                    payment_mode: regenMode,
                     installment_plan: regenPlan,
                     installment_number: instNum,
                     base_amount_paise: basePaise,
@@ -360,29 +423,59 @@ export function AdminPaymentPanel({ enrollment, onChange }: { enrollment: string
                   {payment.can_cancel ? "Cancel current link & regenerate with new plan / price" : "Regenerate payment link"}
                 </h4>
                 <p className="text-xs text-fg-muted">
-                  Switching the installment option auto-calculates the default base price, or edit the base price directly — 18% GST and the invoice update automatically.
+                  Switching the tier or payment mode auto-calculates the default base price, or edit the base price directly — 18% GST and the invoice update automatically.
                 </p>
                 <div className="grid gap-2 sm:grid-cols-3">
-                  {INSTALLMENT_PLANS.map((plan) => (
+                  {(payment.available_plans && payment.available_plans.length > 0
+                    ? payment.available_plans
+                    : DEFAULT_INTERNSHIP_PLANS
+                  ).map((plan) => {
+                    const effMode = normalizePaymentMode(plan.code, regenMode);
+                    return (
+                      <button
+                        key={plan.code}
+                        type="button"
+                        onClick={() => handleTierSelect("regen", plan.code, regenMode)}
+                        className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                          regenTier === plan.code
+                            ? "border-brand-cyan bg-brand/20 text-white"
+                            : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                        }`}
+                      >
+                        <span className="block font-semibold">{plan.name}</span>
+                        <span className="mt-0.5 block text-[11px] opacity-85">
+                          {formatRupeesWhole(getPlanInstallmentBasePaise(plan, effMode))} + GST ({plan.installment_count === 1 || effMode === "one_time" ? "1x" : `${plan.installment_count}x`})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {regenTier !== "basic" && (
+                  <div className="flex flex-wrap gap-2">
                     <button
-                      key={plan.value}
                       type="button"
-                      onClick={() => handlePlanSelect("regen", plan.value)}
-                      className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
-                        regenPlan === plan.value
-                          ? "border-brand-cyan bg-brand/20 text-white"
-                          : "border-white/15 bg-white/[0.02] text-fg-muted hover:text-white"
+                      onClick={() => handleTierSelect("regen", regenTier, "installments")}
+                      className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                        regenMode === "installments"
+                          ? "border-brand-cyan bg-brand-cyan/15 text-brand-cyan"
+                          : "border-white/15 text-fg-muted hover:text-white"
                       }`}
                     >
-                      <span className="block font-semibold">{plan.label}</span>
-                      {payment.programme_fee && (
-                        <span className="mt-0.5 block text-[11px] opacity-80">
-                          Default base: {money(defaultInstallmentBasePaise(payment.programme_fee.base_amount_paise, plan.value))}
-                        </span>
-                      )}
+                      Installments
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => handleTierSelect("regen", regenTier, "one_time")}
+                      className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                        regenMode === "one_time"
+                          ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
+                          : "border-white/15 text-fg-muted hover:text-white"
+                      }`}
+                    >
+                      One-Time Payment Discount
+                    </button>
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-3">
                   <label className="block text-sm">Installment number
                     <select

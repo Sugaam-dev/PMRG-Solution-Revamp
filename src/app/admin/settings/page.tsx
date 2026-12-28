@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useAutoDismiss } from "@/lib/use-auto-dismiss";
 import { Button } from "@/components/ui/Button";
 import { ProgrammePaymentFee } from "@/components/internship/ProgrammePaymentFee";
+import { AdminPlansPanel } from "@/components/internship/AdminPlansPanel";
 import { AdminTracksAndFAQs, type AdminTrackItem } from "@/components/internship/AdminTracksAndFAQs";
 import { AdminUsersPanel } from "@/components/internship/AdminUsersPanel";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
@@ -632,6 +633,8 @@ export default function AdminSettingsPage() {
           </div>
         </form>
       </div>
+
+      <AdminPlansPanel onError={setError} onSuccess={setSuccess} />
 
       <AdminTracksAndFAQs
         programmes={programmes}

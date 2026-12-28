@@ -117,7 +117,7 @@ export function Orbit3DShowcase({ cohort }: { cohort?: PublicCohortDTO | null })
                 </div>
               </div>
               <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-xs text-white">
-                {monthlyFee !== null ? `${formatINR(monthlyFee)}/mo` : "—"}
+                {monthlyFee !== null ? "From ₹5K + GST" : "From ₹5K + GST"}
               </span>
             </div>
           </motion.div>
@@ -135,15 +135,15 @@ export function Orbit3DShowcase({ cohort }: { cohort?: PublicCohortDTO | null })
                 </div>
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-brand-cyan">
-                    Months 4 – 6 · Merit PPO Track
+                    Months 3 – 6 · Premium &amp; PPO Track
                   </p>
                   <p className="text-sm font-semibold text-white">
-                    Supervised Live Projects &amp; Paid Stipend
+                    Live Projects &amp; 3-Month Assessment Stipend
                   </p>
                 </div>
               </div>
               <span className="shrink-0 rounded-lg bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                {stipendMonthly !== null ? `+${formatINR(stipendMonthly)}/mo` : "—"}
+                {stipendMonthly !== null ? "+₹12,000" : "+₹12,000"}
               </span>
             </div>
           </motion.div>

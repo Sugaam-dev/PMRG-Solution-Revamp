@@ -56,6 +56,8 @@ type AdminStudentItem = {
   programme_name?: string | null;
   cohort_code?: string | null;
   cohort_name?: string | null;
+  internship_plan?: string | null;
+  payment_mode?: string | null;
   tracks: TrackItem[];
   resume_file_id: string | null;
   document_status: string;
@@ -139,6 +141,8 @@ type AdminDetailResponse = {
     onboarding_stage: string;
     programme_name: string;
     cohort_name: string;
+    internship_plan?: string | null;
+    payment_mode?: string | null;
     submitted_at?: string | null;
     tracks: TrackItem[];
   } | null;
@@ -147,6 +151,8 @@ type AdminDetailResponse = {
     application_status: string;
     cohort_name: string;
     programme_name: string;
+    internship_plan?: string | null;
+    payment_mode?: string | null;
     tracks: TrackItem[];
   }>;
   documents: Array<{
@@ -691,7 +697,15 @@ export default function AdminRegistrationsPage() {
                         {s.has_application ? (
                           <>
                             <p className="text-white">{s.programme_name}</p>
-                            <p className="font-mono text-[11px]">{s.cohort_code}</p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[11px]">{s.cohort_code}</span>
+                              {s.internship_plan && (
+                                <span className="rounded border border-brand-cyan/30 bg-brand-cyan/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-brand-cyan">
+                                  {s.internship_plan}
+                                  {s.payment_mode === "one_time" ? " · 1x" : ""}
+                                </span>
+                              )}
+                            </div>
                           </>
                         ) : (
                           <span className="text-fg-subtle">No application yet</span>
@@ -907,6 +921,17 @@ export default function AdminRegistrationsPage() {
                       </p>
                       <p className="text-fg-muted">
                         Status: <strong className="uppercase text-white">{detail.enrollment.application_status}</strong>
+                        {detail.enrollment.internship_plan && (
+                          <>
+                            {" "}· Plan:{" "}
+                            <strong className="uppercase text-brand-cyan">
+                              {detail.enrollment.internship_plan}
+                            </strong>{" "}
+                            <span className="text-fg-subtle">
+                              ({detail.enrollment.payment_mode === "one_time" ? "One-Time" : "Installments"})
+                            </span>
+                          </>
+                        )}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {detail.enrollment.tracks.map((t) => (

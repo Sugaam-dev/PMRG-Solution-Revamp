@@ -6,6 +6,7 @@ import { AlertCircle, ArrowRight, Calendar, CheckCircle2, Cpu, Layers, Loader2 }
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { Tilt3DCard } from "@/components/internship/Tilt3DCard";
+import type { PublicPlanDTO } from "@/lib/plans";
 
 export type PublicTrackDTO = {
   id: string;
@@ -65,6 +66,7 @@ export type PublicProgrammeDTO = {
 
 export type PublicProgrammeResponse = {
   programmes: PublicProgrammeDTO[];
+  plans?: PublicPlanDTO[];
   registration_requirements?: Record<string, unknown>;
 };
 

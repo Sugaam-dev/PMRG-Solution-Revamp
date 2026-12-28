@@ -1,6 +1,13 @@
 "use client";
 
-import { formatGstRate, formatInstallmentPlan, money, paymentLabels, type PaymentView } from "@/lib/payments";
+import {
+  formatGstRate,
+  formatInstallmentPlan,
+  formatInternshipPlanName,
+  money,
+  paymentLabels,
+  type PaymentView,
+} from "@/lib/payments";
 
 export function PaymentDetails({ payment, admin = false }: { payment: PaymentView; admin?: boolean }) {
   const { obligation } = payment;
@@ -26,6 +33,23 @@ export function PaymentDetails({ payment, admin = false }: { payment: PaymentVie
       </div>
 
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        {(payment.internship_plan || obligation?.internship_plan) && (
+          <div>
+            <dt className="text-fg-muted">Internship plan</dt>
+            <dd className="font-semibold text-brand-cyan">
+              {formatInternshipPlanName(payment.internship_plan || obligation?.internship_plan)}
+              {(payment.payment_mode || obligation?.payment_mode) && (
+                <span className="ml-1.5 font-normal text-fg-muted">
+                  (
+                  {(payment.payment_mode || obligation?.payment_mode) === "one_time"
+                    ? "One-Time Payment"
+                    : "Installments"}
+                  )
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
         <div><dt className="text-fg-muted">Selection</dt><dd>{payment.selection || "Awaiting decision"}</dd></div>
         <div><dt className="text-fg-muted">Seat reservation</dt><dd className="capitalize">{payment.reservation || "Awaiting reservation"}</dd></div>
         {obligation && <>

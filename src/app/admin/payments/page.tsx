@@ -9,7 +9,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { useLiveSync } from "@/lib/use-live-sync";
-import { money, paymentError, paymentField, paymentLabels } from "@/lib/payments";
+import { formatInternshipPlanName, money, paymentError, paymentField, paymentLabels } from "@/lib/payments";
 
 type Row = {
   enrollment_id: string;
@@ -18,6 +18,8 @@ type Row = {
   cohort: string;
   amount_paise: number | null;
   deadline_at: string | null;
+  internship_plan?: string;
+  payment_mode?: string;
   installment_plan?: string;
   installment_number?: number;
   installment_count?: number;
@@ -153,6 +155,12 @@ function Payments() {
               <td className="p-3">{row.programme}<span className="block text-xs text-fg-muted">{row.cohort}</span></td>
               <td className="p-3">
                 {row.amount_paise === null ? "—" : money(row.amount_paise)}
+                {row.internship_plan && (
+                  <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-wider text-brand-cyan">
+                    {formatInternshipPlanName(row.internship_plan)}
+                    {row.payment_mode === "one_time" ? " · One-Time" : row.payment_mode === "installments" ? " · Installments" : ""}
+                  </span>
+                )}
                 {row.installment_label && (
                   <span className="block text-xs text-fg-muted">
                     {row.installment_label}

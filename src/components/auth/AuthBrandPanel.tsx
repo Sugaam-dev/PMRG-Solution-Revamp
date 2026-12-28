@@ -47,18 +47,18 @@ export function AuthBrandPanel() {
         {[
           {
             icon: CheckCircle2,
-            title: "Step 1–2: Register, Upload Resume & Pick 1-Hr Slot",
-            desc: `Choose an available 1-hour interaction slot with PMRG${monthlyFee !== null ? `, then pay ${formatINR(monthlyFee)}/mo (M1–3)` : ""}.`,
+            title: "Step 1–2: Register, Choose Plan & Pick Slot",
+            desc: "Select Basic (₹5K+GST), Standard (₹15K+GST / ₹14K+GST), or Premium (₹24K+GST / ₹21K+GST) and pick your interaction slot.",
           },
           {
             icon: IndianRupee,
-            title: `Months 4–6: ${stipend !== null ? `${formatINR(stipend)}/mo` : "—"} Merit Stipend`,
-            desc: `${inst2Month ? `Installment 2 due in Month ${inst2Month}. ` : ""}Top performers join live PPO projects.`,
+            title: "Month 3 Assessment: ₹12,000 Stipend (Premium)",
+            desc: "Premium interns passing the 3-month assessment unlock a ₹12,000 PMRG stipend and live project exposure.",
           },
           {
             icon: Award,
-            title: `Full-Time Offer: ${ctc} Indicative CTC`,
-            desc: "Merit-based PPO upon completing programme & semester requirements.",
+            title: `6-Month PPO Opportunity (${ctc})`,
+            desc: "Standard & Premium graduates qualify for PPO assessment + completion certificate.",
           },
         ].map((item) => {
           const Icon = item.icon;

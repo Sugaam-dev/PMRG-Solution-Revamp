@@ -5,9 +5,10 @@ import Script from "next/script";
 import { CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PaymentDetails } from "@/components/internship/PaymentDetails";
+import { PlanComparisonCards } from "@/components/internship/PlanComparisonCards";
 import { apiFetch } from "@/lib/api-client";
 import { useLiveSync } from "@/lib/use-live-sync";
-import { money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
+import { formatInternshipPlanName, money, paymentError, paymentField, type PaymentView } from "@/lib/payments";
 
 type Checkout = { order_id: string; provider: string; payment_session_id?: string };
 type CashfreeFactory = (config: { mode: "sandbox" | "production" }) => {
@@ -122,11 +123,26 @@ function CandidatePayment({ initial, highlighted = false }: { initial: PaymentVi
     <article className={`space-y-5 rounded-2xl border bg-[#0A132A] p-5 text-white sm:p-8 ${highlighted ? "border-brand-cyan shadow-[0_0_24px_rgba(0,180,255,0.18)]" : "border-line"}`}>
       {cashfree && <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={() => setSdkReady(true)} onError={() => setError("Cashfree checkout could not be loaded.")} />}
       <header>
-        <h2 className="text-lg font-bold">{payment.programme}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{payment.programme}</h2>
+          {(payment.internship_plan || payment.obligation?.internship_plan) && (
+            <span className="rounded-full border border-brand-cyan/35 bg-brand-cyan/10 px-3 py-0.5 text-xs font-semibold text-brand-cyan">
+              {formatInternshipPlanName(payment.internship_plan || payment.obligation?.internship_plan)}
+            </span>
+          )}
+        </div>
         <p className="text-sm text-fg-muted">{payment.cohort}</p>
         {payment.provider === "local_mock" && <p className="mt-2 text-sm text-amber-200">Local simulation · no money is collected</p>}
       </header>
       <PaymentDetails payment={payment} />
+      {(payment.plan || payment.internship_plan) && (
+        <PlanComparisonCards
+          mode="compact"
+          plans={payment.available_plans ?? (payment.plan ? [payment.plan] : undefined)}
+          selectedPlan={payment.internship_plan || payment.obligation?.internship_plan || "standard"}
+          paymentMode={payment.payment_mode || payment.obligation?.payment_mode || "installments"}
+        />
+      )}
       {payment.status === "cancelled" && (
         <p className="text-sm text-amber-200">
           Your previous payment link was cancelled by admissions. An updated payment link and invoice will appear here once generated.

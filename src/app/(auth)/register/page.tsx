@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
@@ -22,6 +22,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { getPasswordStrengthLabel, PasswordPolicyChecklist } from "@/components/auth/PasswordPolicyChecklist";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { DEFAULT_INTERNSHIP_PLANS, getPlanByCode, normalizePaymentMode, normalizePlanCode } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import {
   evaluatePassword,
@@ -43,6 +44,26 @@ type TouchedFields = {
 
 function RegisterFormInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawPlanParam = searchParams.get("plan");
+  const rawModeParam = searchParams.get("mode");
+  const preselectedPlan = useMemo(
+    () => (rawPlanParam ? normalizePlanCode(rawPlanParam) : null),
+    [rawPlanParam]
+  );
+  const preselectedMode = useMemo(
+    () => (preselectedPlan ? normalizePaymentMode(preselectedPlan, rawModeParam) : null),
+    [preselectedPlan, rawModeParam]
+  );
+
+  useEffect(() => {
+    if (!preselectedPlan || typeof window === "undefined") return;
+    window.sessionStorage.setItem("pmrg_preferred_plan", preselectedPlan);
+    if (preselectedMode) {
+      window.sessionStorage.setItem("pmrg_preferred_mode", preselectedMode);
+    }
+  }, [preselectedPlan, preselectedMode]);
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState<PhoneValue | undefined>(undefined);
@@ -147,6 +168,26 @@ function RegisterFormInner() {
           <p className="mt-1.5 text-sm text-fg-muted">
             Register with your personal email to verify your identity, complete your profile, and submit your application. Registration consumes zero batch seats and requires no payment.
           </p>
+
+          {preselectedPlan && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-2.5 text-xs">
+              <span className="text-slate-100">
+                Pre-selected plan:{" "}
+                <strong className="text-brand-cyan">
+                  {getPlanByCode(DEFAULT_INTERNSHIP_PLANS, preselectedPlan).name}
+                </strong>
+                {preselectedMode ? (
+                  <span className="text-fg-muted">
+                    {" "}
+                    ({preselectedMode === "one_time" ? "One-Time Discount" : "Installments"})
+                  </span>
+                ) : null}
+              </span>
+              <Link href="/internship#plans" className="font-medium text-brand-cyan hover:underline">
+                Compare plans
+              </Link>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
             {error && (
