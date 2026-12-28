@@ -38,7 +38,7 @@ export function Tilt3DCard({
   }
 
   return (
-    <div style={{ perspective: 1200 }} className="h-full">
+    <div style={{ perspective: 1200 }} className="flex h-full flex-col">
       <motion.div
         ref={ref}
         onMouseMove={handleMove}
@@ -49,14 +49,14 @@ export function Tilt3DCard({
           transformStyle: "preserve-3d",
         }}
         className={cn(
-          "group relative h-full rounded-2xl border p-6 sm:p-7 transition-colors duration-300",
+          "group relative flex h-full flex-1 flex-col rounded-2xl border p-6 sm:p-7 transition-colors duration-300",
           theme === "light"
             ? "border-light-line bg-white text-fg-dark shadow-[0_14px_34px_rgba(37,99,235,0.08)] hover:border-brand/45"
             : "border-line bg-[#0B1328]/90 text-fg shadow-[0_20px_50px_rgba(2,6,23,0.65)] hover:border-brand-cyan/50",
           className
         )}
       >
-        <div style={{ transform: "translateZ(24px)" }} className="relative z-10 h-full">
+        <div style={{ transform: "translateZ(24px)" }} className="relative z-10 flex flex-1 flex-col">
           {children}
         </div>
       </motion.div>
