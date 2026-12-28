@@ -5,7 +5,13 @@ import { Check, Layers, Loader2, Save, X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { formatGstRate, money } from "@/lib/payments";
-import { DEFAULT_INTERNSHIP_PLANS, formatRupeesWhole, type PublicPlanDTO } from "@/lib/plans";
+import {
+  DEFAULT_INTERNSHIP_PLANS,
+  formatRupeesWhole,
+  getPlanProjectsLabel,
+  getPlanSupportLabel,
+  type PublicPlanDTO,
+} from "@/lib/plans";
 
 type Props = {
   onError: (msg: string) => void;
@@ -15,19 +21,19 @@ type Props = {
 type PlanDraft = {
   baseInr: string;
   discountInr: string;
+  secondInstallmentNote: string;
   supportHours: string;
   supportLabel: string;
   projectCount: string;
-  projectsLabel: string;
   includesTraining: boolean;
   includesLiveProject: boolean;
   includesCompanyEmail: boolean;
-  includesToolsAccess: boolean;
-  includesStipend: boolean;
+  includesCompanyTools: boolean;
+  toolsLabel: string;
   stipendInr: string;
-  stipendLabel: string;
-  includesPpo: boolean;
-  ppoLabel: string;
+  stipendNote: string;
+  includesPpoOpportunity: boolean;
+  ppoNote: string;
   includesCertificate: boolean;
   isActive: boolean;
 };
@@ -36,21 +42,21 @@ function toDraft(p: PublicPlanDTO): PlanDraft {
   return {
     baseInr: String(Math.round(p.base_price_paise / 100)),
     discountInr: String(Math.round(p.one_time_discount_paise / 100)),
+    secondInstallmentNote: p.second_installment_note || "",
     supportHours: p.support_hours != null ? String(p.support_hours) : "",
-    supportLabel: p.support_label,
-    projectCount: String(p.project_count),
-    projectsLabel: p.projects_label,
-    includesTraining: p.includes_training,
-    includesLiveProject: p.includes_live_project,
-    includesCompanyEmail: p.includes_company_email,
-    includesToolsAccess: p.includes_tools_access,
-    includesStipend: p.includes_stipend,
-    stipendInr: String(Math.round(p.stipend_amount_paise / 100)),
-    stipendLabel: p.stipend_label || "",
-    includesPpo: p.includes_ppo,
-    ppoLabel: p.ppo_label || "",
-    includesCertificate: p.includes_certificate,
-    isActive: p.is_active,
+    supportLabel: p.support_label || "",
+    projectCount: String(p.project_count || 1),
+    includesTraining: Boolean(p.includes_training),
+    includesLiveProject: Boolean(p.includes_live_project),
+    includesCompanyEmail: Boolean(p.includes_company_email),
+    includesCompanyTools: Boolean(p.includes_company_tools),
+    toolsLabel: p.tools_label || "",
+    stipendInr: String(Math.round((p.stipend_paise ?? 0) / 100)),
+    stipendNote: p.stipend_note || "",
+    includesPpoOpportunity: Boolean(p.includes_ppo_opportunity),
+    ppoNote: p.ppo_note || "",
+    includesCertificate: Boolean(p.includes_certificate),
+    isActive: Boolean(p.is_active),
   };
 }
 
@@ -95,8 +101,8 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
       return;
     }
 
-    const supportHoursVal = draft.supportHours.trim() ? Number.parseInt(draft.supportHours.trim(), 10) : null;
-    if (supportHoursVal !== null && (!Number.isFinite(supportHoursVal) || supportHoursVal < 0)) {
+    const supportHoursVal = draft.supportHours.trim() ? Number.parseInt(draft.supportHours.trim(), 10) : 0;
+    if (!Number.isFinite(supportHoursVal) || supportHoursVal < 0) {
       onError("Support hours must be a non-negative integer or blank for unlimited business hours.");
       return;
     }
@@ -109,20 +115,19 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
         body: {
           base_price_paise: baseRupees * 100,
           one_time_discount_paise: discountRupees * 100,
+          second_installment_note: draft.secondInstallmentNote.trim(),
           support_hours: supportHoursVal,
-          clear_support_hours: supportHoursVal === null,
-          support_label: draft.supportLabel.trim() || plan.support_label,
+          support_label: draft.supportLabel.trim() || getPlanSupportLabel(plan),
           project_count: projectCount,
-          projects_label: draft.projectsLabel.trim() || plan.projects_label,
           includes_training: draft.includesTraining,
           includes_live_project: draft.includesLiveProject,
           includes_company_email: draft.includesCompanyEmail,
-          includes_tools_access: draft.includesToolsAccess,
-          includes_stipend: draft.includesStipend,
-          stipend_amount_paise: Math.max(0, stipendRupees) * 100,
-          stipend_label: draft.stipendLabel.trim(),
-          includes_ppo: draft.includesPpo,
-          ppo_label: draft.ppoLabel.trim(),
+          includes_company_tools: draft.includesCompanyTools,
+          tools_label: draft.toolsLabel.trim(),
+          stipend_paise: Math.max(0, stipendRupees) * 100,
+          stipend_note: draft.stipendNote.trim(),
+          includes_ppo_opportunity: draft.includesPpoOpportunity,
+          ppo_note: draft.ppoNote.trim(),
           includes_certificate: draft.includesCertificate,
           is_active: draft.isActive,
         },
@@ -160,6 +165,7 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
       <div className="grid gap-4 lg:grid-cols-3">
         {plans.map((plan) => {
           const isEditing = editingCode === plan.code && draft !== null;
+          const hasStipend = (plan.stipend_paise ?? 0) > 0;
           return (
             <div
               key={plan.code}
@@ -209,7 +215,10 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                         {formatRupeesWhole(plan.base_price_paise)}{" "}
                         <span className="text-xs font-normal text-brand-cyan">+ GST</span>
                       </p>
-                      <p className="text-fg-muted">{plan.installment_schedule_label}</p>
+                      <p className="text-fg-muted">
+                        {plan.installment_count} {plan.installment_count === 1 ? "installment" : "installments"}
+                        {plan.second_installment_note ? ` · ${plan.second_installment_note}` : ""}
+                      </p>
                       {plan.one_time_discount_paise > 0 && (
                         <p className="mt-1 text-emerald-300">
                           One-time: {formatRupeesWhole(plan.one_time_price_paise)} + GST (save{" "}
@@ -221,24 +230,29 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                     <ul className="space-y-1.5 pt-1">
                       <li className="flex items-center gap-1.5 text-slate-200">
                         <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                        <span>{plan.support_label}</span>
+                        <span>{getPlanSupportLabel(plan)}</span>
                       </li>
                       <li className="flex items-center gap-1.5 text-slate-200">
                         <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                        <span>{plan.projects_label}</span>
+                        <span>{getPlanProjectsLabel(plan)}</span>
                       </li>
                       {[
                         { ok: plan.includes_training, text: "Proper training" },
                         { ok: plan.includes_live_project, text: "Live project opportunity" },
                         { ok: plan.includes_company_email, text: "Company email ID" },
-                        { ok: plan.includes_tools_access, text: "Company tools access" },
                         {
-                          ok: plan.includes_stipend,
-                          text: plan.includes_stipend
-                            ? `Stipend ${formatRupeesWhole(plan.stipend_amount_paise)}`
+                          ok: plan.includes_company_tools,
+                          text: plan.includes_company_tools
+                            ? plan.tools_label || "Company tools access"
+                            : "No company tools access",
+                        },
+                        {
+                          ok: hasStipend,
+                          text: hasStipend
+                            ? `Stipend ${formatRupeesWhole(plan.stipend_paise)}`
                             : "No stipend",
                         },
-                        { ok: plan.includes_ppo, text: "PPO opportunity" },
+                        { ok: plan.includes_ppo_opportunity, text: "PPO opportunity" },
                         { ok: plan.includes_certificate, text: "Completion certificate" },
                       ].map((row) => (
                         <li key={row.text} className="flex items-center gap-1.5">
@@ -309,11 +323,11 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                       />
                     </label>
                     <label className="block">
-                      <span className="text-fg-muted">Projects Label</span>
+                      <span className="text-fg-muted">Installment Schedule Note</span>
                       <input
                         type="text"
-                        value={draft.projectsLabel}
-                        onChange={(e) => setDraft({ ...draft, projectsLabel: e.target.value })}
+                        value={draft.secondInstallmentNote}
+                        onChange={(e) => setDraft({ ...draft, secondInstallmentNote: e.target.value })}
                         className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
                       />
                     </label>
@@ -324,9 +338,8 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                           ["includesTraining", "Proper Training"],
                           ["includesLiveProject", "Live Project"],
                           ["includesCompanyEmail", "Company Email ID"],
-                          ["includesToolsAccess", "Tools Access"],
-                          ["includesStipend", "Stipend Eligible"],
-                          ["includesPpo", "PPO Opportunity"],
+                          ["includesCompanyTools", "Company Tools Access"],
+                          ["includesPpoOpportunity", "PPO Opportunity"],
                           ["includesCertificate", "Certificate"],
                           ["isActive", "Plan Active"],
                         ] as const
@@ -343,9 +356,9 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                       ))}
                     </div>
 
-                    {draft.includesStipend && (
+                    <div className="grid grid-cols-2 gap-2">
                       <label className="block">
-                        <span className="text-fg-muted">Stipend Amount (₹)</span>
+                        <span className="text-fg-muted">Stipend Amount (₹, 0 = none)</span>
                         <input
                           type="number"
                           min={0}
@@ -354,7 +367,16 @@ export function AdminPlansPanel({ onError, onSuccess }: Props) {
                           className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
                         />
                       </label>
-                    )}
+                      <label className="block">
+                        <span className="text-fg-muted">Tools Label</span>
+                        <input
+                          type="text"
+                          value={draft.toolsLabel}
+                          onChange={(e) => setDraft({ ...draft, toolsLabel: e.target.value })}
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </label>
+                    </div>
 
                     <div className="flex justify-end pt-1">
                       <Button

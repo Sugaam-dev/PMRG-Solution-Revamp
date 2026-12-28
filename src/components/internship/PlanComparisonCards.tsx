@@ -11,6 +11,7 @@ import {
   getPlanBenefits,
   getPlanByCode,
   getPlanInstallmentBasePaise,
+  getPlanSupportLabel,
   getPlanTotalBasePaise,
   normalizePaymentMode,
   type InternshipPlanCode,
@@ -154,7 +155,7 @@ export function PlanComparisonCards({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-fg-muted">{plan.support_label}</p>
+                      <p className="mt-1 text-xs text-fg-muted">{getPlanSupportLabel(plan)}</p>
                     </div>
                     <input
                       type="radio"
@@ -324,7 +325,7 @@ export function PlanComparisonCards({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid auto-rows-fr items-stretch gap-6 lg:grid-cols-3">
         {activePlans.map((plan) => {
           const isPremium = plan.code === "premium";
           const isStandard = plan.code === "standard";
@@ -339,7 +340,7 @@ export function PlanComparisonCards({
             <Tilt3DCard
               key={plan.code}
               className={cn(
-                "flex h-full flex-col justify-between rounded-[24px] p-7 transition-all",
+                "rounded-[24px] p-7 transition-all",
                 isPremium
                   ? "border border-brand-cyan/60 bg-gradient-to-b from-[#0E1E42] via-[#0A132A] to-[#081024] shadow-[0_24px_60px_-24px_rgba(34,211,238,0.45)]"
                   : isStandard
@@ -347,124 +348,140 @@ export function PlanComparisonCards({
                     : "border border-line bg-[#0A132A]/85 shadow-soft"
               )}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={cn(
-                      "rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
-                      isPremium
-                        ? "border border-brand-cyan/40 bg-brand-cyan/15 text-brand-cyan"
-                        : isStandard
-                          ? "border border-indigo-400/35 bg-indigo-500/15 text-indigo-200"
-                          : "border border-white/15 bg-white/5 text-fg-muted"
-                    )}
-                  >
-                    {plan.name}
-                  </span>
-                  {isPremium ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                      <Sparkles className="h-3 w-3" />
-                      Stipend + Live Project
+              <div className="flex flex-1 flex-col justify-between">
+                <div className="flex flex-1 flex-col">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
+                        isPremium
+                          ? "border border-brand-cyan/40 bg-brand-cyan/15 text-brand-cyan"
+                          : isStandard
+                            ? "border border-indigo-400/35 bg-indigo-500/15 text-indigo-200"
+                            : "border border-white/15 bg-white/5 text-fg-muted"
+                      )}
+                    >
+                      {plan.name}
                     </span>
-                  ) : isStandard ? (
-                    <span className="rounded-full bg-brand/20 px-2.5 py-1 text-[11px] font-semibold text-blue-200">
-                      Most Popular
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-medium text-fg-muted">
-                      Starter
-                    </span>
-                  )}
-                </div>
-
-                <p className="mt-4 text-sm leading-relaxed text-fg-muted">{plan.tagline}</p>
-
-                {/* Price block */}
-                <div className="mt-5 rounded-2xl border border-white/10 bg-[#060D1E]/85 p-4">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="font-heading text-3xl font-bold tracking-tight text-white">
-                      {formatRupeesWhole(displayBasePaise)}
-                    </span>
-                    <span className="text-sm font-medium text-brand-cyan">+ GST (18%)</span>
-                    {effectiveMode === "one_time" && plan.one_time_discount_paise > 0 && (
-                      <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                        Save {formatRupeesWhole(plan.one_time_discount_paise)}
+                    {isPremium ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                        <Sparkles className="h-3 w-3" />
+                        Stipend + Live Project
+                      </span>
+                    ) : isStandard ? (
+                      <span className="rounded-full bg-brand/20 px-2.5 py-1 text-[11px] font-semibold text-blue-200">
+                        Most Popular
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-medium text-fg-muted">
+                        Starter
                       </span>
                     )}
                   </div>
 
-                  {effectiveMode === "one_time" && plan.one_time_discount_paise > 0 && (
-                    <p className="mt-1 text-xs text-slate-400">
-                      <span className="line-through">{formatRupeesWhole(plan.base_price_paise)} + GST</span>{" "}
-                      with installment plan
-                    </p>
-                  )}
+                  <p className="mt-4 min-h-[3rem] text-sm leading-relaxed text-fg-muted">{plan.tagline}</p>
 
-                  <div className="mt-2.5 space-y-1 border-t border-white/10 pt-2.5 text-xs text-fg-muted">
-                    {effectiveMode === "installments" && plan.installment_count > 1 ? (
-                      <>
-                        <p className="font-medium text-slate-200">
-                          {plan.installment_count} installments · {formatRupeesWhole(perInstPaise)} + GST each
-                        </p>
-                        <p>
-                          {plan.code === "standard"
-                            ? `2nd installment due after 3 months · ${money(perInstGst.totalPaise)} incl. GST per installment`
-                            : `${money(perInstGst.totalPaise)} incl. GST per installment · or pay ${formatRupeesWhole(plan.one_time_price_paise)} + GST one-time`}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="font-medium text-slate-200">
-                        Single upfront payment · {money(totalGst.totalPaise)} total incl. 18% GST
+                  {/* Price block — locked identical height across all 3 cards */}
+                  <div className="mt-4 flex min-h-[152px] flex-col justify-between rounded-2xl border border-white/10 bg-[#060D1E]/85 p-4">
+                    <div>
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span className="font-heading text-3xl font-bold tracking-tight text-white">
+                          {formatRupeesWhole(displayBasePaise)}
+                        </span>
+                        <span className="text-sm font-medium text-brand-cyan">+ GST (18%)</span>
+                        {effectiveMode === "one_time" && plan.one_time_discount_paise > 0 && (
+                          <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                            Save {formatRupeesWhole(plan.one_time_discount_paise)}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1 min-h-[1rem] text-xs text-slate-400">
+                        {effectiveMode === "one_time" && plan.one_time_discount_paise > 0 ? (
+                          <>
+                            <span className="line-through">{formatRupeesWhole(plan.base_price_paise)} + GST</span>{" "}
+                            with installment plan
+                          </>
+                        ) : plan.installment_count === 1 ? (
+                          "Standard single-payment tier"
+                        ) : (
+                          `Full 6-month base fee (+ 18% GST)`
+                        )}
                       </p>
-                    )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-1 border-t border-white/10 pt-2.5 text-xs text-fg-muted">
+                      {effectiveMode === "installments" && plan.installment_count > 1 ? (
+                        <>
+                          <p className="font-medium text-slate-200">
+                            {plan.installment_count} installments · {formatRupeesWhole(perInstPaise)} + GST each
+                          </p>
+                          <p className="truncate">
+                            {plan.second_installment_note ||
+                              `${money(perInstGst.totalPaise)} incl. GST per installment`}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-medium text-slate-200">
+                            Single upfront payment · {money(totalGst.totalPaise)} incl. GST
+                          </p>
+                          <p className="truncate">
+                            {plan.installment_count === 1
+                              ? "Paid in 1 installment · 18% GST incl."
+                              : `Includes ${formatRupeesWhole(plan.one_time_discount_paise)} instant discount`}
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Tick / Crossmark Benefits */}
+                  <div className="mt-6 flex-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-fg-muted">
+                      Plan Inclusions &amp; Benefits
+                    </p>
+                    <ul className="mt-3 space-y-2.5">
+                      {benefits.map((item) => (
+                        <li key={item.label} className="flex items-start gap-2.5 text-[13px] leading-snug">
+                          {item.included ? (
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
+                              <Check className="h-3 w-3" strokeWidth={2.75} />
+                            </span>
+                          ) : (
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-400/20 bg-rose-500/10 text-rose-400/80">
+                              <X className="h-3 w-3" strokeWidth={2.5} />
+                            </span>
+                          )}
+                          <span
+                            className={
+                              item.included
+                                ? "font-medium text-slate-100"
+                                : "text-slate-400/85 line-through decoration-slate-500/50"
+                            }
+                          >
+                            {item.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
 
-                {/* Tick / Crossmark Benefits */}
-                <div className="mt-6">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-fg-muted">
-                    Plan Inclusions &amp; Benefits
-                  </p>
-                  <ul className="mt-3 space-y-2.5">
-                    {benefits.map((item) => (
-                      <li key={item.label} className="flex items-start gap-2.5 text-[13px] leading-snug">
-                        {item.included ? (
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
-                            <Check className="h-3 w-3" strokeWidth={2.75} />
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-400/20 bg-rose-500/10 text-rose-400/80">
-                            <X className="h-3 w-3" strokeWidth={2.5} />
-                          </span>
-                        )}
-                        <span
-                          className={
-                            item.included
-                              ? "font-medium text-slate-100"
-                              : "text-slate-400/85 line-through decoration-slate-500/50"
-                          }
-                        >
-                          {item.label}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="mt-auto pt-7">
+                  <Button
+                    href={`/register?plan=${plan.code}&mode=${effectiveMode}`}
+                    variant={isPremium ? "primary" : "secondary"}
+                    size="md"
+                    className={cn(
+                      "w-full justify-center",
+                      isPremium ? "shadow-[0_0_25px_-5px_rgba(34,211,238,0.45)]" : ""
+                    )}
+                  >
+                    Apply with {plan.name}
+                    <ArrowRight className="ml-1.5 h-4 w-4" />
+                  </Button>
                 </div>
-              </div>
-
-              <div className="mt-7 pt-2">
-                <Button
-                  href={`/register?plan=${plan.code}&mode=${effectiveMode}`}
-                  variant={isPremium ? "primary" : "secondary"}
-                  size="md"
-                  className={cn(
-                    "w-full justify-center",
-                    isPremium ? "shadow-[0_0_25px_-5px_rgba(34,211,238,0.45)]" : ""
-                  )}
-                >
-                  Apply with {plan.name}
-                  <ArrowRight className="ml-1.5 h-4 w-4" />
-                </Button>
               </div>
             </Tilt3DCard>
           );
