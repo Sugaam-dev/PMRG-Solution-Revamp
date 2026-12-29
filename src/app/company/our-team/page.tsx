@@ -61,9 +61,9 @@ const TEAM_MEMBERS: MeetTeamMember[] = [
     name: "Pamir Nayak",
     firstName: "Pamir",
     lastName: "Nayak",
-    position: "Web Developer",
+    position: "Java Full Stack Developer",
     image: "/team/pamir-nayak.jpeg",
-    description: "Building responsive, accessible interfaces and contributing to PMRG's front-end engineering excellence.",
+    description: "Developing scalable applications and delivering efficient backend solutions with seamless frontend integration.",
   },
   {
     name: "Udesh",
